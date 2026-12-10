@@ -19,6 +19,7 @@ import { Link, useParams } from 'react-router-dom'
 
 import { apiClient, getApiErrorMessage } from '../api/client'
 import { useAuth } from '../auth/useAuth'
+import { StatusBadge } from '../components/StatusBadge'
 import type {
   CommercialRecord,
   CommercialStage,
@@ -38,15 +39,6 @@ const commercialStageLabels: Record<CommercialStage, string> = {
   payment_application: 'Payment application',
   certificate: 'Certificate',
   payment: 'Payment',
-}
-
-const commercialStatusClasses: Record<CommercialStatus, string> = {
-  draft: 'bg-slate-100 text-slate-700',
-  submitted: 'bg-amber-50 text-amber-700',
-  approved: 'bg-blue-50 text-blue-700',
-  rejected: 'bg-red-50 text-red-700',
-  issued: 'bg-blue-50 text-blue-700',
-  paid: 'bg-blue-50 text-blue-700',
 }
 
 function formatDate(value: string) {
@@ -401,7 +393,7 @@ export function ProjectDetailPage() {
   if (projectQuery.isError) {
     return (
       <div className="surface-card mx-auto max-w-xl px-6 py-12 text-center">
-        <h1 className="text-lg font-semibold text-ink">Project unavailable</h1>
+        <h1 className="font-serif text-lg font-semibold text-ink">Project unavailable</h1>
         <p className="mt-2 text-sm text-muted">
           {getApiErrorMessage(projectQuery.error)}
         </p>
@@ -435,26 +427,21 @@ export function ProjectDetailPage() {
               Projects / <span>{project.reference}</span>
             </p>
             <h1 className="page-title mt-2">{project.name}</h1>
-            <p className="mt-2 text-sm font-medium capitalize text-blue-700">
+            <p className="mt-2 text-sm font-medium capitalize text-navy">
               Your project role: {project.role?.replaceAll('_', ' ') ?? 'member'}
             </p>
           </div>
-          <span className={`status-pill status-${project.status}`}>
-            <span className="size-1.5 rounded-full bg-current" />
-            {project.status}
-          </span>
+          <StatusBadge status={project.status} />
         </div>
       </div>
 
       <section className="surface-card p-5 sm:p-6">
-        <div className="flex items-start gap-3">
+        <div className="-mx-5 -mt-5 mb-4 flex items-start gap-3 border-b-2 border-navy bg-slate-100 px-5 py-4 sm:-mx-6 sm:-mt-6 sm:px-6">
           <span className="stat-icon bg-brand-50 text-brand-700">
             <BriefcaseBusiness size={19} aria-hidden="true" />
           </span>
           <div>
-            <h2 className="font-semibold text-ink">
-              Commercial workflow
-            </h2>
+            <h2 className="card-title">Commercial workflow</h2>
             <p className="mt-1 text-sm leading-5 text-muted">
               Track instructions, variations, applications, certificates, and
               payments as linked project records.
@@ -463,7 +450,7 @@ export function ProjectDetailPage() {
         </div>
 
         {project.commercial_records.length > 0 ? (
-          <ul className="mt-5 divide-y divide-slate-100 rounded-xl border border-slate-100">
+          <ul className="mt-4 divide-y divide-slate-300 border-y border-slate-300">
             {project.commercial_records.map((record) => {
               const nextStatuses: {
                 status: CommercialStatus
@@ -517,19 +504,15 @@ export function ProjectDetailPage() {
               return (
                 <li
                   key={record.id}
-                  className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between"
+                  className="flex flex-col gap-3 px-3 py-3 sm:flex-row sm:items-center sm:justify-between"
                 >
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <p className="font-semibold text-ink">{record.title}</p>
-                      <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium capitalize text-slate-600">
+                      <span className="rounded-sm border border-slate-300 bg-slate-100 px-2 py-1 text-[11px] font-bold uppercase tracking-wide text-slate-700">
                         {commercialStageLabels[record.stage]}
                       </span>
-                      <span
-                        className={`rounded-full px-2.5 py-1 text-xs font-semibold capitalize ${commercialStatusClasses[record.status]}`}
-                      >
-                        {record.status}
-                      </span>
+                      <StatusBadge status={record.status} />
                     </div>
                     <p className="mt-1 text-sm text-muted">
                       {record.description}
@@ -563,7 +546,7 @@ export function ProjectDetailPage() {
                               Payment reference
                             </span>
                             <input
-                              className="min-h-9 rounded-lg border border-slate-200 px-2.5 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-opacity-30"
+                              className="min-h-9 rounded-sm border border-slate-300 px-2.5 text-sm focus:border-navy focus:outline-none focus:ring-2 focus:ring-navy"
                               aria-label={`Payment reference for ${record.title}`}
                               value={paymentReferences[record.id] ?? ''}
                               onChange={(event) =>
@@ -623,14 +606,14 @@ export function ProjectDetailPage() {
             })}
           </ul>
         ) : (
-          <p className="mt-5 rounded-xl bg-slate-50 px-4 py-3 text-sm text-muted">
+          <p className="mt-5 rounded-sm border border-slate-300 bg-slate-50 px-4 py-3 text-sm text-muted">
             No commercial records yet. Start with a project instruction.
           </p>
         )}
 
         <form
           onSubmit={handleCommercialSubmit}
-          className="mt-5 grid gap-4 rounded-xl border border-slate-200 p-4 sm:grid-cols-2"
+          className="mt-5 grid gap-4 rounded-sm border border-slate-300 p-4 sm:grid-cols-2"
         >
           <div className="field">
             <label htmlFor="commercial-stage">Record type</label>
@@ -762,13 +745,13 @@ export function ProjectDetailPage() {
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1.3fr)_minmax(300px,0.7fr)]">
         <div className="space-y-6">
           <section className="surface-card overflow-hidden">
-            <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-5 py-5 sm:px-6">
+            <div className="card-header flex items-start justify-between gap-4 px-5 py-4 sm:px-6">
               <div className="flex items-start gap-3">
                 <span className="stat-icon bg-brand-50 text-brand-700">
                   <FileText size={19} aria-hidden="true" />
                 </span>
                 <div>
-                  <h2 className="font-semibold text-ink">Project documents</h2>
+                  <h2 className="card-title">Project documents</h2>
                   <p className="mt-1 text-sm text-muted">
                     Current project files and their revisions.
                   </p>
@@ -798,11 +781,11 @@ export function ProjectDetailPage() {
                 </p>
               </div>
             ) : (
-              <ul className="divide-y divide-slate-100">
+              <ul className="divide-y divide-slate-300">
                 {project.documents.map((document) => (
-                  <li key={document.id} className="px-5 py-4 sm:px-6">
+                  <li key={document.id} className="px-5 py-3 sm:px-6">
                     <div className="flex items-center gap-3">
-                      <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-600">
+                      <span className="grid size-10 shrink-0 place-items-center rounded-sm border border-slate-300 bg-slate-100 text-slate-700">
                         <FileText size={18} aria-hidden="true" />
                       </span>
                       <div className="min-w-0 flex-1">
@@ -810,15 +793,18 @@ export function ProjectDetailPage() {
                           {document.title}
                         </p>
                         <p className="mt-1 text-xs text-muted">
-                          Revision {document.revision} · Added{' '}
+                          Rev {document.revision}.0 · Added{' '}
                           {formatDate(document.created_at)}
                         </p>
                       </div>
-                      <span
-                        className={`status-pill status-${document.status} hidden sm:inline-flex`}
-                      >
-                        {document.status}
-                      </span>
+                      <StatusBadge
+                        status={document.status}
+                        label={
+                          document.status === 'current'
+                            ? 'Current'
+                            : document.status
+                        }
+                      />
                       <a
                         href={document.file_url}
                         target="_blank"
@@ -880,7 +866,7 @@ export function ProjectDetailPage() {
                       )}
                     </div>
                     <details className="ml-[52px] mt-3 text-xs text-muted">
-                      <summary className="w-fit cursor-pointer font-medium text-blue-700">
+                      <summary className="w-fit cursor-pointer font-medium text-navy">
                         Revision history ({document.revision_history.length})
                       </summary>
                       <ul className="mt-2 space-y-2 border-l border-slate-200 pl-3">
@@ -894,7 +880,7 @@ export function ProjectDetailPage() {
                               {formatDate(revision.created_at)}
                             </span>
                             <a
-                              className="font-medium text-blue-700 hover:text-blue-800"
+                              className="font-medium text-navy hover:text-navy-dark"
                               href={revision.file_url}
                               target="_blank"
                               rel="noreferrer"
@@ -908,7 +894,7 @@ export function ProjectDetailPage() {
                     {revisionDocumentId === document.id && (
                       <form
                         onSubmit={handleRevisionSubmit}
-                        className="ml-[52px] mt-4 grid gap-3 rounded-xl bg-slate-50 p-4 sm:grid-cols-2"
+                        className="ml-[52px] mt-4 grid gap-3 rounded-sm border border-slate-300 bg-slate-50 p-4 sm:grid-cols-2"
                       >
                         <div className="field">
                           <label htmlFor={`revision-title-${document.id}`}>
@@ -965,13 +951,13 @@ export function ProjectDetailPage() {
           </section>
 
           <section className="surface-card overflow-hidden">
-            <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-5 py-5 sm:px-6">
+            <div className="card-header flex items-start justify-between gap-4 px-5 py-4 sm:px-6">
               <div className="flex items-start gap-3">
                 <span className="stat-icon bg-violet-50 text-violet-700">
                   <MessageSquareText size={19} aria-hidden="true" />
                 </span>
                 <div>
-                  <h2 className="font-semibold text-ink">
+                  <h2 className="card-title">
                     Requests for information
                   </h2>
                   <p className="mt-1 text-sm text-muted">
@@ -997,7 +983,7 @@ export function ProjectDetailPage() {
                 </p>
               </div>
             ) : (
-              <ul className="divide-y divide-slate-100">
+              <ul className="divide-y divide-slate-300">
                 {project.rfis.map((rfi) => {
                   const document = project.documents.find(
                     (item) => item.id === rfi.document_id,
@@ -1014,17 +1000,14 @@ export function ProjectDetailPage() {
                             {formatDate(rfi.created_at)}
                           </p>
                         </div>
-                        <span className={`status-pill status-${rfi.status}`}>
-                          <span className="size-1.5 rounded-full bg-current" />
-                          {rfi.status}
-                        </span>
+                        <StatusBadge status={rfi.status} />
                       </div>
                       <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-slate-600">
                         {rfi.description}
                       </p>
                       {rfi.response && (
-                        <div className="mt-3 rounded-xl bg-blue-50/70 px-4 py-3">
-                          <p className="text-xs font-semibold uppercase tracking-wide text-blue-800">
+                        <div className="mt-3 rounded-sm border border-slate-300 bg-slate-50 px-4 py-3">
+                          <p className="text-xs font-bold uppercase tracking-wide text-navy">
                             Response
                           </p>
                           <p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-slate-700">
@@ -1046,7 +1029,7 @@ export function ProjectDetailPage() {
                           )?.email ?? 'Project member'}
                         </p>
                       )}
-                      <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+                      <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
                         <form
                           className="flex min-w-0 flex-1 gap-2"
                           onSubmit={(event) => {
@@ -1063,7 +1046,7 @@ export function ProjectDetailPage() {
                           </label>
                           <input
                             id={`rfi-response-${rfi.id}`}
-                            className="min-w-0 flex-1 rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-opacity-30"
+                            className="min-h-10 min-w-0 flex-1 rounded-sm border border-slate-300 px-3 py-2 text-sm focus:border-navy focus:outline-none focus:ring-2 focus:ring-navy"
                             value={rfiResponses[rfi.id] ?? ''}
                             onChange={(event) =>
                               setRfiResponses((responses) => ({
@@ -1088,7 +1071,7 @@ export function ProjectDetailPage() {
                             <span className="sr-only">Assign {rfi.title}</span>
                             <select
                               aria-label={`Assign ${rfi.title}`}
-                              className="min-h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-opacity-30"
+                              className="min-h-9 rounded-sm border border-slate-300 bg-white px-2.5 text-sm focus:border-navy focus:outline-none focus:ring-2 focus:ring-navy"
                               value={rfi.assigned_to_user_id ?? ''}
                               disabled={updateRfi.isPending}
                               onChange={(event) =>
@@ -1141,12 +1124,12 @@ export function ProjectDetailPage() {
 
         <aside className="space-y-6">
           <section className="surface-card p-5 sm:p-6">
-            <div className="flex items-start gap-3">
+          <div className="-mx-5 -mt-5 mb-5 flex items-start gap-3 border-b-2 border-navy bg-slate-100 px-5 py-4 sm:-mx-6 sm:-mt-6 sm:px-6">
               <span className="stat-icon bg-brand-50 text-brand-700">
                 <Plus size={19} aria-hidden="true" />
               </span>
               <div>
-                <h2 className="font-semibold text-ink">Add a document</h2>
+                <h2 className="card-title">Add a document</h2>
                 <p className="mt-1 text-sm leading-5 text-muted">
                   Save a document link to this project.
                 </p>
@@ -1197,12 +1180,12 @@ export function ProjectDetailPage() {
           </section>
 
           <section className="surface-card p-5 sm:p-6">
-            <div className="flex items-start gap-3">
+            <div className="-mx-5 -mt-5 mb-5 flex items-start gap-3 border-b-2 border-navy bg-slate-100 px-5 py-4 sm:-mx-6 sm:-mt-6 sm:px-6">
               <span className="stat-icon bg-violet-50 text-violet-700">
                 <MessageSquareText size={19} aria-hidden="true" />
               </span>
               <div>
-                <h2 className="font-semibold text-ink">Raise an RFI</h2>
+                <h2 className="card-title">Raise an RFI</h2>
                 <p className="mt-1 text-sm leading-5 text-muted">
                   Link a project question to a document.
                 </p>
@@ -1275,12 +1258,12 @@ export function ProjectDetailPage() {
           </section>
 
           <section className="surface-card p-5 sm:p-6">
-            <div className="flex items-start gap-3">
-              <span className="stat-icon bg-blue-50 text-blue-700">
+            <div className="-mx-5 -mt-5 mb-5 flex items-start gap-3 border-b-2 border-navy bg-slate-100 px-5 py-4 sm:-mx-6 sm:-mt-6 sm:px-6">
+              <span className="stat-icon bg-brand-50 text-navy">
                 <UserPlus size={19} aria-hidden="true" />
               </span>
               <div>
-                <h2 className="font-semibold text-ink">Project team</h2>
+                <h2 className="card-title">Project team</h2>
                 <p className="mt-1 text-sm leading-5 text-muted">
                   Members from participating organizations and their project roles.
                 </p>
@@ -1383,20 +1366,20 @@ export function ProjectDetailPage() {
                 </form>
 
                 {createdInvitation && (
-                  <div className="mt-4 space-y-2 rounded-xl border border-blue-100 bg-blue-50/60 p-3">
-                    <p className="text-sm font-semibold text-blue-900">
+                  <div className="mt-4 space-y-2 rounded-sm border border-slate-300 bg-slate-50 p-3">
+                    <p className="text-sm font-semibold text-navy">
                       Invitation created for {createdInvitation.email}
                     </p>
                     <input
                       aria-label="Invitation link"
-                      className="w-full rounded-lg border border-blue-100 bg-white px-2.5 py-2 text-xs text-slate-700"
+                      className="w-full rounded-sm border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-700 focus:border-navy focus:outline-none focus:ring-2 focus:ring-navy"
                       readOnly
                       value={`${globalThis.location.origin}/invitations/accept?token=${encodeURIComponent(createdInvitation.token)}`}
                       onFocus={(event) => event.currentTarget.select()}
                     />
                     <button
                       type="button"
-                      className="text-sm font-semibold text-blue-700 hover:text-blue-800"
+                      className="text-xs font-bold uppercase tracking-wide text-navy hover:text-navy-dark"
                       onClick={async () => {
                         try {
                           await navigator.clipboard.writeText(
@@ -1420,7 +1403,7 @@ export function ProjectDetailPage() {
                   .map((invitation) => (
                     <div
                       key={invitation.id}
-                      className="mt-3 flex items-center justify-between gap-3 rounded-lg bg-slate-50 px-3 py-2"
+                      className="mt-3 flex items-center justify-between gap-3 rounded-sm border border-slate-300 bg-slate-50 px-3 py-2"
                     >
                       <div className="min-w-0">
                         <p className="truncate text-sm font-medium text-ink">

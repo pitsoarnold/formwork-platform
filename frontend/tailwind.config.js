@@ -4,16 +4,24 @@ export default {
   theme: {
     extend: {
       colors: {
-        ink: '#172b3a',
-        muted: '#71808b',
+        ink: '#0F172A',
+        navy: {
+          DEFAULT: '#1E3A8A',
+          dark: '#172554',
+        },
+        muted: '#475569',
         brand: {
           50: '#eff6ff',
           100: '#dbeafe',
-          500: '#3b82f6',
-          600: '#2563eb',
-          700: '#1d4ed8',
+          500: '#1e3a8a',
+          600: '#1e3a8a',
+          700: '#172554',
         },
         canvas: '#f8fafc',
+      },
+      fontFamily: {
+        sans: ['IBM Plex Sans', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        serif: ['IBM Plex Serif', 'Georgia', 'serif'],
       },
       boxShadow: {
         soft: '0 12px 36px rgba(23, 43, 58, 0.07)',

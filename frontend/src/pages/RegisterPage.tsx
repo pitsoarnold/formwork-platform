@@ -59,7 +59,7 @@ export function RegisterPage() {
           <p className="mb-3 text-sm font-semibold uppercase tracking-[0.18em] text-brand-700">
             Get started
           </p>
-          <h1 className="text-3xl font-semibold tracking-tight text-ink">
+          <h1 className="font-serif text-3xl font-semibold tracking-tight text-ink">
             Create your organization
           </h1>
           <p className="mt-3 text-sm leading-6 text-muted">
@@ -156,7 +156,7 @@ export function RegisterPage() {
           <span className="text-sm font-semibold uppercase tracking-[0.2em] text-blue-300">
             One connected project record
           </span>
-          <h2 className="mt-8 text-4xl font-semibold leading-[1.14] tracking-tight">
+          <h2 className="mt-8 font-serif text-4xl font-semibold leading-[1.14] tracking-tight">
             Make the project
             <br />
             story easier to follow.

@@ -56,7 +56,7 @@ export function LoginPage() {
           <p className="mb-3 text-sm font-semibold uppercase tracking-[0.18em] text-brand-700">
             Welcome back
           </p>
-          <h1 className="text-3xl font-semibold tracking-tight text-ink">
+          <h1 className="font-serif text-3xl font-semibold tracking-tight text-ink">
             Sign in to your workspace
           </h1>
           <p className="mt-3 text-sm leading-6 text-muted">
@@ -135,11 +135,11 @@ export function LoginPage() {
         <div className="absolute -bottom-48 -left-20 size-[440px] rounded-full bg-brand-600/20 blur-3xl" />
 
         <div className="relative max-w-lg">
-          <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-medium text-white/80">
+          <span className="inline-flex items-center gap-2 rounded-sm border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-medium text-white/80">
             <span className="size-1.5 rounded-full bg-blue-400" />
             The project delivery workspace
           </span>
-          <h2 className="mt-10 text-4xl font-semibold leading-[1.14] tracking-tight">
+          <h2 className="mt-10 font-serif text-4xl font-semibold leading-[1.14] tracking-tight">
             The right details,
             <br />
             with the right team,
@@ -152,9 +152,9 @@ export function LoginPage() {
           </p>
         </div>
 
-        <div className="relative rounded-2xl border border-white/10 bg-white/[0.06] p-5 backdrop-blur-sm">
+        <div className="relative rounded-sm border border-white/20 bg-white/[0.06] p-5">
           <div className="flex items-start gap-4">
-            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-500/20 text-blue-300">
+            <span className="grid size-10 shrink-0 place-items-center rounded-sm bg-brand-500/20 text-blue-200">
               <ShieldCheck size={20} aria-hidden="true" />
             </span>
             <div>

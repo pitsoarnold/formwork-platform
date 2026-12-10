@@ -36,7 +36,7 @@ export function InvitationPage() {
     return (
       <main className="grid min-h-screen place-items-center bg-canvas p-6">
         <section className="surface-card w-full max-w-lg p-8 text-center">
-          <h1 className="text-xl font-semibold text-ink">Invitation link missing</h1>
+          <h1 className="font-serif text-xl font-semibold text-ink">Invitation link missing</h1>
           <p className="mt-2 text-sm text-muted">
             Ask the project administrator to send you a new invitation link.
           </p>
@@ -59,7 +59,7 @@ export function InvitationPage() {
     return (
       <main className="grid min-h-screen place-items-center bg-canvas p-6">
         <section className="surface-card w-full max-w-lg p-8 text-center">
-          <h1 className="text-xl font-semibold text-ink">
+          <h1 className="font-serif text-xl font-semibold text-ink">
             Invitation unavailable
           </h1>
           <p className="mt-2 text-sm text-red-700" role="alert">
@@ -85,10 +85,10 @@ export function InvitationPage() {
           height={1024}
           className="mx-auto h-12 w-auto object-contain"
         />
-        <div className="mx-auto mt-6 grid size-11 place-items-center rounded-full bg-blue-50 text-blue-700">
+        <div className="mx-auto mt-6 grid size-11 place-items-center rounded-sm border border-slate-300 bg-slate-100 text-navy">
           <Check size={20} aria-hidden="true" />
         </div>
-        <h1 className="mt-4 text-center text-2xl font-semibold text-ink">
+        <h1 className="mt-4 text-center font-serif text-2xl font-semibold text-ink">
           Join a project team
         </h1>
         <p className="mt-2 text-center leading-6 text-muted">
@@ -98,7 +98,7 @@ export function InvitationPage() {
           </span>{' '}
           as a {invitation.role.replaceAll('_', ' ')}.
         </p>
-        <dl className="mt-6 space-y-3 rounded-xl bg-slate-50 p-4 text-sm">
+        <dl className="mt-6 space-y-3 rounded-sm border border-slate-300 bg-slate-50 p-4 text-sm">
           <div className="flex justify-between gap-4">
             <dt className="text-muted">Project reference</dt>
             <dd className="font-medium text-ink">{invitation.project_reference}</dd>

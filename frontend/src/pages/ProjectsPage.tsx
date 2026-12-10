@@ -11,6 +11,7 @@ import {
 import { Link } from 'react-router-dom'
 
 import { apiClient, getApiErrorMessage } from '../api/client'
+import { StatusBadge } from '../components/StatusBadge'
 import type { Project } from '../api/types'
 
 export function ProjectsPage() {
@@ -85,7 +86,7 @@ export function ProjectsPage() {
           </span>
           <div>
             <p className="text-sm text-muted">Projects you belong to</p>
-            <p className="mt-1 text-2xl font-semibold tracking-tight text-ink">
+            <p className="mt-1 font-serif text-2xl font-semibold tracking-tight text-ink">
               {projectsQuery.data?.length ?? '—'}
             </p>
           </div>
@@ -96,7 +97,7 @@ export function ProjectsPage() {
           </span>
           <div>
             <p className="text-sm text-muted">Active projects</p>
-            <p className="mt-1 text-2xl font-semibold tracking-tight text-ink">
+            <p className="mt-1 font-serif text-2xl font-semibold tracking-tight text-ink">
               {projectsQuery.data?.filter((item) => item.status === 'active')
                 .length ?? '—'}
             </p>
@@ -105,9 +106,9 @@ export function ProjectsPage() {
       </section>
 
       <section className="surface-card overflow-hidden">
-        <div className="flex flex-col justify-between gap-4 border-b border-slate-100 px-5 py-5 sm:flex-row sm:items-center sm:px-6">
+        <div className="card-header flex flex-col justify-between gap-4 px-5 py-5 sm:flex-row sm:items-center sm:px-6">
           <div>
-            <h2 className="font-semibold text-ink">All projects</h2>
+            <h2 className="card-title">All projects</h2>
             <p className="mt-1 text-sm text-muted">
               Projects are visible to their assigned team members.
             </p>
@@ -135,7 +136,7 @@ export function ProjectsPage() {
           </p>
         ) : projects.length === 0 ? (
           <div className="px-6 py-14 text-center">
-            <span className="mx-auto grid size-12 place-items-center rounded-2xl bg-slate-100 text-slate-500">
+            <span className="mx-auto grid size-12 place-items-center rounded-sm border border-slate-300 bg-slate-100 text-slate-600">
               <FolderKanban size={21} aria-hidden="true" />
             </span>
             <h3 className="mt-4 font-semibold text-ink">
@@ -177,7 +178,7 @@ export function ProjectsPage() {
                     <td>
                       <Link
                         to={`/projects/${project.id}`}
-                        className="font-semibold text-ink hover:text-brand-700"
+                        className="font-semibold text-ink hover:text-navy"
                       >
                         {project.name}
                       </Link>
@@ -189,15 +190,12 @@ export function ProjectsPage() {
                       {project.role?.replaceAll('_', ' ') ?? 'Team member'}
                     </td>
                     <td>
-                      <span className={`status-pill status-${project.status}`}>
-                        <span className="size-1.5 rounded-full bg-current" />
-                        {project.status}
-                      </span>
+                      <StatusBadge status={project.status} />
                     </td>
                     <td className="text-right">
                       <Link
                         to={`/projects/${project.id}`}
-                        className="inline-grid size-9 place-items-center rounded-lg text-slate-400 hover:bg-brand-50 hover:text-brand-700"
+                        className="inline-grid size-9 place-items-center rounded-sm text-slate-500 hover:bg-slate-100 hover:text-navy"
                         aria-label={`Open ${project.name}`}
                       >
                         <ArrowUpRight size={17} aria-hidden="true" />
@@ -229,7 +227,7 @@ export function ProjectsPage() {
                 <p className="eyebrow">Project setup</p>
                 <h2
                   id="create-project-title"
-                  className="mt-2 text-xl font-semibold text-ink"
+                  className="mt-2 font-serif text-xl font-semibold text-ink"
                 >
                   Create a project
                 </h2>

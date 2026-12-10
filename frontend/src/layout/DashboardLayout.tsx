@@ -1,19 +1,40 @@
 import { useState } from 'react'
 import {
   ChevronDown,
+  ChevronRight,
   FolderKanban,
   LogOut,
   Menu,
   X,
 } from 'lucide-react'
-import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
+import {
+  Link,
+  NavLink,
+  Outlet,
+  useNavigate,
+  useParams,
+} from 'react-router-dom'
 
+import { apiClient } from '../api/client'
 import { useAuth } from '../auth/useAuth'
+import type { ProjectDetail } from '../api/types'
 
 export function DashboardLayout() {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
+  const { projectId } = useParams<{ projectId: string }>()
   const [isSidebarOpen, setIsSidebarOpen] = useState(false)
+  const projectQuery = useQuery({
+    queryKey: ['project', projectId],
+    enabled: Boolean(projectId),
+    queryFn: async () => {
+      const { data } = await apiClient.get<ProjectDetail>(
+        `/api/projects/${projectId}`,
+      )
+      return data
+    },
+  })
 
   function handleLogout() {
     logout()
@@ -32,23 +53,26 @@ export function DashboardLayout() {
       )}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex w-[260px] flex-col border-r border-slate-200 bg-white transition-transform duration-200 lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-40 flex w-[260px] flex-col border-r border-slate-800 bg-[#0F172A] text-slate-300 transition-transform duration-200 lg:translate-x-0 ${
           isSidebarOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        <div className="flex h-[76px] items-center justify-between border-b border-slate-100 px-6">
-          <Link to="/projects" className="flex items-center gap-3 text-ink">
+        <div className="flex h-[68px] items-center justify-between border-b border-slate-200 bg-white p-4">
+          <Link
+            to="/projects"
+            className="flex items-center"
+          >
             <img
               src="/logo.png"
               alt="FormWork"
               width={1536}
               height={1024}
-              className="h-10 w-auto max-w-[150px] object-contain"
+              className="h-9 w-auto max-w-[160px] object-contain"
             />
           </Link>
           <button
             type="button"
-            className="icon-button lg:hidden"
+            className="icon-button text-slate-300 hover:bg-slate-800 hover:text-white lg:hidden"
             aria-label="Close navigation"
             onClick={() => setIsSidebarOpen(false)}
           >
@@ -71,16 +95,16 @@ export function DashboardLayout() {
           </NavLink>
         </div>
 
-        <div className="mt-auto border-t border-slate-100 p-4">
-          <div className="flex items-center gap-3 rounded-xl px-2 py-3">
-            <span className="grid size-9 shrink-0 place-items-center rounded-full bg-blue-600 text-sm font-bold text-white">
+        <div className="mt-auto border-t border-slate-800 p-4">
+          <div className="flex items-center gap-3 px-2 py-3">
+            <span className="grid size-9 shrink-0 place-items-center rounded-sm bg-navy text-sm font-bold text-white">
               {user?.email.slice(0, 1).toUpperCase()}
             </span>
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-semibold text-ink">
+              <p className="truncate text-sm font-semibold text-white">
                 {user?.email}
               </p>
-              <p className="mt-0.5 text-xs capitalize text-muted">
+              <p className="mt-0.5 text-xs capitalize text-slate-400">
                 Organization {user?.role === 'org_admin' ? 'admin' : 'member'}
               </p>
             </div>
@@ -93,7 +117,7 @@ export function DashboardLayout() {
           <button
             type="button"
             onClick={handleLogout}
-            className="mt-1 flex min-h-10 w-full items-center gap-3 rounded-lg px-3 text-sm font-medium text-slate-600 transition hover:bg-slate-50 hover:text-ink"
+            className="mt-1 flex min-h-10 w-full items-center gap-3 rounded-sm px-3 text-sm font-medium text-slate-300 hover:bg-slate-800 hover:text-white"
           >
             <LogOut size={17} aria-hidden="true" />
             Sign out
@@ -102,8 +126,8 @@ export function DashboardLayout() {
       </aside>
 
       <div className="min-h-screen lg:pl-[260px]">
-        <header className="sticky top-0 z-20 flex h-[68px] items-center justify-between border-b border-slate-200/80 bg-white/90 px-5 backdrop-blur-md sm:px-8">
-          <div className="flex items-center gap-3">
+        <header className="sticky top-0 z-20 flex h-[68px] items-center justify-between border-b border-slate-200 bg-white px-5 sm:px-8">
+          <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
               className="icon-button lg:hidden"
@@ -113,17 +137,52 @@ export function DashboardLayout() {
             >
               <Menu size={20} aria-hidden="true" />
             </button>
-            <p className="text-sm font-medium text-muted">
-              Project delivery workspace
-            </p>
+            <nav aria-label="Breadcrumb" className="min-w-0">
+              <ol className="flex items-center gap-1.5 truncate text-xs sm:text-sm">
+                <li className="font-medium text-slate-500">Workspace</li>
+                <li aria-hidden="true">
+                  <ChevronRight size={14} className="text-slate-400" />
+                </li>
+                <li>
+                  {projectId ? (
+                    <Link
+                      to="/projects"
+                      className="font-medium text-slate-500 hover:text-navy"
+                    >
+                      Projects
+                    </Link>
+                  ) : (
+                    <span
+                      className="font-semibold text-ink"
+                      aria-current="page"
+                    >
+                      Projects
+                    </span>
+                  )}
+                </li>
+                {projectId && (
+                  <>
+                    <li aria-hidden="true">
+                      <ChevronRight size={14} className="text-slate-400" />
+                    </li>
+                    <li
+                      className="truncate font-semibold text-ink"
+                      aria-current="page"
+                    >
+                      {projectQuery.data?.name ?? 'Project record'}
+                    </li>
+                  </>
+                )}
+              </ol>
+            </nav>
           </div>
-          <div className="hidden items-center gap-2 text-xs text-muted sm:flex">
-            <span className="size-2 rounded-full bg-brand-500" />
+          <div className="hidden items-center gap-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500 sm:flex">
+            <span className="size-2 bg-green-800" />
             Workspace online
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-[1440px] px-5 py-8 sm:px-8 sm:py-10">
+        <main className="mx-auto w-full max-w-[1440px] px-5 py-7 sm:px-8 sm:py-8">
           <Outlet />
         </main>
       </div>
