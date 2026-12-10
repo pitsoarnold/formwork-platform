@@ -145,7 +145,8 @@ migration target remain PostgreSQL.
   `POST .../restore` to restore a document
 - `PATCH /api/projects/{project_id}/rfis/{rfi_id}` for responses, assignment,
   and status transitions
-- `GET`, `POST`, and `PATCH /api/projects/{project_id}/commercial-records`
+- `GET` and `POST /api/projects/{project_id}/commercial-records`, and
+  `PATCH /api/projects/{project_id}/commercial-records/{record_id}`
 
 Every project-scoped endpoint checks the current user's project membership.
 RFI creation also verifies its document belongs to that project; the database

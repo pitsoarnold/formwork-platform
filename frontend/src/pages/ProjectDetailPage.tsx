@@ -5,6 +5,7 @@ import {
   Archive,
   BriefcaseBusiness,
   Check,
+  Download,
   ExternalLink,
   FilePlus2,
   FileText,
@@ -20,6 +21,7 @@ import { Link, useParams } from 'react-router-dom'
 import { apiClient, getApiErrorMessage } from '../api/client'
 import { useAuth } from '../auth/useAuth'
 import { StatusBadge } from '../components/StatusBadge'
+import { downloadCommercialRegisterCsv } from '../utils/commercialCsv'
 import type {
   CommercialRecord,
   CommercialStage,
@@ -437,16 +439,32 @@ export function ProjectDetailPage() {
 
       <section className="surface-card p-5 sm:p-6">
         <div className="-mx-5 -mt-5 mb-4 flex items-start gap-3 border-b-2 border-navy bg-slate-100 px-5 py-4 sm:-mx-6 sm:-mt-6 sm:px-6">
-          <span className="stat-icon bg-brand-50 text-brand-700">
-            <BriefcaseBusiness size={19} aria-hidden="true" />
-          </span>
-          <div>
-            <h2 className="card-title">Commercial workflow</h2>
-            <p className="mt-1 text-sm leading-5 text-muted">
-              Track instructions, variations, applications, certificates, and
-              payments as linked project records.
-            </p>
+          <div className="flex min-w-0 items-start gap-3">
+            <span className="stat-icon bg-brand-50 text-brand-700">
+              <BriefcaseBusiness size={19} aria-hidden="true" />
+            </span>
+            <div>
+              <h2 className="card-title">Commercial workflow</h2>
+              <p className="mt-1 text-sm leading-5 text-muted">
+                Track instructions, variations, applications, certificates, and
+                payments as linked project records.
+              </p>
+            </div>
           </div>
+          <button
+            type="button"
+            className="button-secondary min-h-9 shrink-0 px-3"
+            disabled={project.commercial_records.length === 0}
+            onClick={() =>
+              downloadCommercialRegisterCsv(
+                project.commercial_records,
+                project.reference,
+              )
+            }
+          >
+            <Download size={15} aria-hidden="true" />
+            Export CSV
+          </button>
         </div>
 
         {project.commercial_records.length > 0 ? (
