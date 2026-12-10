@@ -1,4 +1,4 @@
-# FormWork Stage 1 MVP
+# FormWork
 
 FormWork is the system of record for construction projects and their commercial relationships in Southern Africa.
 
