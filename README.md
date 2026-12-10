@@ -1,9 +1,10 @@
-# FormWork Stage 1 MVP
+# FormWork MVP
 
-FormWork brings project teams, documents, and requests for information into a
-single, tenant-aware workflow. This MVP includes an async FastAPI backend,
-PostgreSQL persistence, JWT authentication, project memberships, a
-transactional outbox, and a React/TypeScript web app.
+FormWork is the system of record for construction projects and their commercial relationships in Southern Africa.
+
+This repository contains the Stage 1 MVP: A multi-tenant platform featuring project workspaces, document revision control, RFI workflows, and a commercial ledger. Designed to transition the industry away from fragmented WhatsApp chats and Excel spreadsheets into a secure, auditable, and role-based environment.
+
+Core Stack: Python / FastAPI / SQLAlchemy (Backend) | React / Vite / Tailwind (Frontend) | PostgreSQL (Database).
 
 ## Requirements
 
