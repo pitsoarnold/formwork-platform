@@ -1,0 +1,216 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  font-family:
+    Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    sans-serif;
+  color: #172b3a;
+  background: #f8fafc;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-optical-sizing: auto;
+  font-weight: 400;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  min-width: 360px;
+  min-height: 100vh;
+  margin: 0;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+button,
+a,
+input,
+select,
+textarea {
+  -webkit-tap-highlight-color: transparent;
+}
+
+a {
+  text-decoration: none;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 3px solid rgb(37 99 235 / 45%);
+  outline-offset: 2px;
+}
+
+::selection {
+  color: #1d4ed8;
+  background: #dbeafe;
+}
+
+@layer components {
+  .page-title {
+    @apply text-3xl font-semibold tracking-tight text-ink sm:text-[2rem];
+  }
+
+  .eyebrow {
+    @apply text-xs font-semibold uppercase tracking-[0.14em] text-muted;
+  }
+
+  .surface-card {
+    @apply rounded-2xl border border-slate-200/80 bg-white shadow-soft;
+  }
+
+  .stat-card {
+    @apply flex items-center gap-4 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-soft sm:p-6;
+  }
+
+  .stat-icon {
+    @apply grid size-11 shrink-0 place-items-center rounded-xl;
+  }
+
+  .count-badge {
+    @apply inline-flex min-w-7 items-center justify-center rounded-full bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-600;
+  }
+
+  .button-primary {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:opacity-60;
+  }
+
+  .button-secondary {
+    @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60;
+  }
+
+  .icon-button {
+    @apply inline-grid size-9 place-items-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-ink;
+  }
+
+  .sidebar-label {
+    @apply mb-3 px-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400;
+  }
+
+  .sidebar-link {
+    @apply flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium text-slate-600 transition hover:bg-slate-50 hover:text-ink;
+  }
+
+  .sidebar-link-active {
+    @apply bg-blue-50 font-semibold text-blue-700 hover:bg-blue-50 hover:text-blue-700;
+  }
+
+  .field {
+    @apply space-y-1.5;
+  }
+
+  .field label {
+    @apply block text-sm font-medium text-slate-700;
+  }
+
+  .field input,
+  .field select,
+  .field textarea {
+    @apply min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-base text-ink shadow-sm transition placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-4 focus:ring-blue-500 focus:ring-opacity-30 disabled:cursor-not-allowed disabled:bg-slate-50;
+  }
+
+  .field textarea {
+    @apply min-h-24 resize-y;
+  }
+
+  .field input:user-invalid,
+  .field select:user-invalid,
+  .field textarea:user-invalid {
+    @apply border-red-500;
+  }
+
+  .field-hint {
+    @apply text-xs leading-5 text-muted;
+  }
+
+  .form-error {
+    @apply flex items-start gap-2 rounded-xl border border-red-100 bg-red-50 px-3.5 py-3 text-sm leading-5 text-red-800;
+  }
+
+  .form-error > span {
+    @apply grid size-5 shrink-0 place-items-center rounded-full bg-red-100 text-xs font-bold;
+  }
+
+  .search-field {
+    @apply flex min-h-10 items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3 text-slate-400 focus-within:border-blue-500 focus-within:ring-4 focus-within:ring-blue-500 focus-within:ring-opacity-30;
+  }
+
+  .search-field input {
+    @apply w-full min-w-[180px] border-0 bg-transparent text-sm text-ink outline-none placeholder:text-slate-400 focus:ring-0;
+  }
+
+  .data-table {
+    @apply w-full border-collapse text-left text-sm;
+  }
+
+  .data-table th {
+    @apply bg-slate-50/80 px-5 py-3.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-500 sm:px-6;
+  }
+
+  .data-table td {
+    @apply border-t border-slate-100 px-5 py-4 text-slate-600 sm:px-6;
+  }
+
+  .status-pill {
+    @apply inline-flex items-center gap-2 rounded-full px-2.5 py-1 text-xs font-semibold capitalize;
+  }
+
+  .status-active,
+  .status-current {
+    @apply bg-blue-50 text-blue-700;
+  }
+
+  .status-open {
+    @apply bg-red-50 text-red-700;
+  }
+
+  .status-draft {
+    @apply bg-slate-100 text-slate-600;
+  }
+
+  .status-completed,
+  .status-closed {
+    @apply bg-blue-50 text-blue-700;
+  }
+
+  .status-archived,
+  .status-superseded {
+    @apply bg-amber-50 text-amber-700;
+  }
+
+  .reference-chip {
+    @apply rounded-md bg-slate-100 px-2 py-1 font-mono text-xs font-medium text-slate-600;
+  }
+
+  .modal-backdrop {
+    @apply fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-ink/40 p-4 backdrop-blur-[2px];
+  }
+
+  .modal-card {
+    @apply my-auto w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl sm:p-7;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
