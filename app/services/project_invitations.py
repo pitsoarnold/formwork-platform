@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.enums import ProjectRole
 from app.models.outbox_event import OutboxEvent
+from app.models.notification import Notification
 from app.models.project_invitation import ProjectInvitation
 from app.models.project_membership import ProjectMembership
 from app.models.user import User
@@ -89,6 +90,14 @@ async def accept_project_invitation(
                     "tenant_id": str(user.tenant_id),
                     "role": invitation.role.value,
                 },
+            ),
+            Notification(
+                user_id=user.id,
+                tenant_id=user.tenant_id,
+                project_id=invitation.project_id,
+                title="Project invitation accepted",
+                message=f"You joined this project as {invitation.role.value.replace('_', ' ')}.",
+                action_url=f"/projects/{invitation.project_id}",
             ),
         ],
     )

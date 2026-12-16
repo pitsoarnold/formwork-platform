@@ -5,6 +5,8 @@ Run after applying migrations with ``python -m scripts.seed_data``.
 
 import asyncio
 from collections.abc import Mapping
+from datetime import date, datetime, UTC
+from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import func, select
@@ -16,17 +18,26 @@ from app.models.document import Document
 from app.models.document_revision import DocumentRevision
 from app.models.enums import (
     DocumentStatus,
+    InstructionStatus,
     OrganizationRole,
+    PaymentApplicationStatus,
+    PaymentCertificateStatus,
     ProjectRole,
     ProjectStatus,
     RFIStatus,
+    VariationStatus,
 )
+from app.models.instruction import Instruction
+from app.models.notification import Notification
 from app.models.outbox_event import OutboxEvent
+from app.models.payment_application import PaymentApplication
+from app.models.payment_certificate import PaymentCertificate
 from app.models.project import Project
 from app.models.project_membership import ProjectMembership
 from app.models.rfi import RFI
 from app.models.tenant import Tenant
 from app.models.user import User
+from app.models.variation import Variation
 
 DEMO_PASSWORD = "password123"
 PROJECT_NAME = "Maseru Mall Phase 2"
@@ -62,13 +73,13 @@ USER_SEEDS = (
         "email": "qs@mokoena.co.ls",
         "tenant_name": TENANT_NAMES[2],
         "organization_role": OrganizationRole.ORG_MEMBER,
-        "project_role": ProjectRole.CONSULTANT,
+        "project_role": ProjectRole.QUANTITY_SURVEYOR,
     },
     {
         "email": "architect@pioneer.co.ls",
         "tenant_name": TENANT_NAMES[3],
         "organization_role": OrganizationRole.ORG_MEMBER,
-        "project_role": ProjectRole.CONSULTANT,
+        "project_role": ProjectRole.PRINCIPAL_AGENT,
     },
 )
 
@@ -128,12 +139,19 @@ def _event(
     aggregate_id: Any,
     event_type: str,
     payload: dict[str, Any],
+    *,
+    actor: User | None = None,
+    actor_role: ProjectRole | None = None,
 ) -> OutboxEvent:
     return OutboxEvent(
         aggregate_type=aggregate_type,
         aggregate_id=aggregate_id,
         event_type=event_type,
         payload=payload,
+        actor_user_id=actor.id if actor else None,
+        actor_role=actor_role.value if actor_role else None,
+        tenant_id=actor.tenant_id if actor else None,
+        occurred_at=datetime.now(UTC),
     )
 
 
@@ -242,6 +260,9 @@ async def seed_data(
                     name=PROJECT_NAME,
                     reference=PROJECT_REFERENCE,
                     status=ProjectStatus.ACTIVE,
+                    original_contract_sum=Decimal("18500000.00"),
+                    retention_percentage=Decimal("5.00"),
+                    currency="ZAR",
                 )
                 session.add(project)
                 await session.flush()
@@ -259,7 +280,13 @@ async def seed_data(
                 )
             elif _set_fields(
                 project,
-                {"name": PROJECT_NAME, "status": ProjectStatus.ACTIVE},
+                {
+                    "name": PROJECT_NAME,
+                    "status": ProjectStatus.ACTIVE,
+                    "original_contract_sum": Decimal("18500000.00"),
+                    "retention_percentage": Decimal("5.00"),
+                    "currency": "ZAR",
+                },
             ):
                 events.append(
                     _event(
@@ -345,6 +372,7 @@ async def seed_data(
                 if document is None:
                     document = Document(
                         project_id=project.id,
+                        originating_tenant_id=originator.tenant_id,
                         title=title,
                         file_url=current_url,
                         revision=revision_count,
@@ -368,6 +396,7 @@ async def seed_data(
                 elif _set_fields(
                     document,
                     {
+                        "originating_tenant_id": originator.tenant_id,
                         "file_url": current_url,
                         "revision": revision_count,
                         "status": DocumentStatus.CURRENT,
@@ -442,6 +471,7 @@ async def seed_data(
                             ),
                         )
 
+            rfis: dict[str, RFI] = {}
             for rfi_seed in RFI_SEEDS:
                 document = documents[rfi_seed["document_title"]]
                 rfi = await session.scalar(
@@ -493,6 +523,295 @@ async def seed_data(
                                 "rfi_id": str(rfi.id),
                                 "title": rfi.title,
                             },
+                        ),
+                    )
+                rfis[rfi_seed["title"]] = rfi
+
+            foundation_rfi = rfis[RFI_SEEDS[0]["title"]]
+            roof_rfi = rfis[RFI_SEEDS[1]["title"]]
+            instruction = await session.scalar(
+                select(Instruction)
+                .where(
+                    Instruction.project_id == project.id,
+                    Instruction.reference_number == "SI-001",
+                )
+                .limit(1),
+            )
+            instruction_values = {
+                "title": "Foundation depth change at Gridline B4",
+                "details": (
+                    "Proceed with the revised 2.5m trench depth, subject to "
+                    "confirmation of the rock level and the approved variation."
+                ),
+                "issued_by_user_id": users["agent@thababosiu.co.ls"].id,
+                "issued_by_role": ProjectRole.MAIN_CONTRACTOR,
+                "status": InstructionStatus.ISSUED,
+                "linked_rfi_id": foundation_rfi.id,
+                "supporting_document_id": documents[
+                    "Geotechnical Soil Report - Phase 2"
+                ].id,
+            }
+            if instruction is None:
+                instruction = Instruction(
+                    project_id=project.id,
+                    reference_number="SI-001",
+                    **instruction_values,
+                )
+                session.add(instruction)
+                await session.flush()
+                events.append(
+                    _event(
+                        "instruction",
+                        instruction.id,
+                        "instruction.issued",
+                        {
+                            "project_id": str(project.id),
+                            "reference_number": instruction.reference_number,
+                            "status_before": None,
+                            "status_after": instruction.status.value,
+                        },
+                        actor=users["agent@thababosiu.co.ls"],
+                        actor_role=ProjectRole.MAIN_CONTRACTOR,
+                    ),
+                )
+            else:
+                _set_fields(instruction, instruction_values)
+
+            application = await session.scalar(
+                select(PaymentApplication)
+                .where(
+                    PaymentApplication.project_id == project.id,
+                    PaymentApplication.application_number == "PA-001",
+                )
+                .limit(1),
+            )
+            application_values = {
+                "period_start": date(2026, 12, 1),
+                "period_end": date(2026, 12, 31),
+                "submitted_by_user_id": users["agent@thababosiu.co.ls"].id,
+                "claimed_amount": Decimal("3500000.00"),
+                "status": PaymentApplicationStatus.CERTIFIED,
+                "notes": "December 2026 valuation, including certified work to date.",
+            }
+            if application is None:
+                application = PaymentApplication(
+                    project_id=project.id,
+                    application_number="PA-001",
+                    **application_values,
+                )
+                session.add(application)
+                await session.flush()
+                events.append(
+                    _event(
+                        "payment_application",
+                        application.id,
+                        "payment_application.certified",
+                        {
+                            "project_id": str(project.id),
+                            "application_number": application.application_number,
+                            "status_before": PaymentApplicationStatus.UNDER_REVIEW.value,
+                            "status_after": application.status.value,
+                            "claimed_amount": str(application.claimed_amount),
+                        },
+                        actor=users["qs@mokoena.co.ls"],
+                        actor_role=ProjectRole.QUANTITY_SURVEYOR,
+                    ),
+                )
+            else:
+                _set_fields(application, application_values)
+
+            certificate = await session.scalar(
+                select(PaymentCertificate)
+                .where(
+                    PaymentCertificate.project_id == project.id,
+                    PaymentCertificate.certificate_number == "PC-001",
+                )
+                .limit(1),
+            )
+            certificate_values = {
+                "payment_application_id": application.id,
+                "certified_amount": Decimal("3200000.00"),
+                "retention_amount": Decimal("160000.00"),
+                "certified_by_user_id": users["qs@mokoena.co.ls"].id,
+                "status": PaymentCertificateStatus.ISSUED,
+                "payment_status_reference": None,
+            }
+            if certificate is None:
+                certificate = PaymentCertificate(
+                    project_id=project.id,
+                    certificate_number="PC-001",
+                    **certificate_values,
+                )
+                session.add(certificate)
+                await session.flush()
+                events.append(
+                    _event(
+                        "payment_certificate",
+                        certificate.id,
+                        "payment_certificate.issued",
+                        {
+                            "project_id": str(project.id),
+                            "certificate_number": certificate.certificate_number,
+                            "status_before": None,
+                            "status_after": certificate.status.value,
+                            "certified_amount": str(certificate.certified_amount),
+                            "retention_amount": str(certificate.retention_amount),
+                        },
+                        actor=users["qs@mokoena.co.ls"],
+                        actor_role=ProjectRole.QUANTITY_SURVEYOR,
+                    ),
+                )
+            else:
+                _set_fields(certificate, certificate_values)
+
+            variation_seeds = (
+                {
+                    "variation_number": "VO-001",
+                    "title": "Additional excavation to revised foundation depth",
+                    "description": (
+                        "Additional excavation and cart-away arising from the "
+                        "foundation depth clarification."
+                    ),
+                    "source_instruction_id": instruction.id,
+                    "source_rfi_id": foundation_rfi.id,
+                    "proposed_by_user_id": users["foreman@maseruelectrical.co.ls"].id,
+                    "submitted_by_user_id": users["foreman@maseruelectrical.co.ls"].id,
+                    "submitted_at": datetime(2026, 12, 10, tzinfo=UTC),
+                    "status": VariationStatus.SUBMITTED,
+                    "claimed_amount": Decimal("185000.00"),
+                    "assessed_amount": None,
+                    "certified_amount": None,
+                    "qs_assessed_by_user_id": None,
+                    "qs_assessed_at": None,
+                    "approved_by_user_id": None,
+                    "approved_at": None,
+                    "rejection_reason": None,
+                    "supporting_document_id": documents[
+                        "Geotechnical Soil Report - Phase 2"
+                    ].id,
+                    "payment_certificate_id": None,
+                },
+                {
+                    "variation_number": "VO-002",
+                    "title": "Local roof truss supplier substitution",
+                    "description": (
+                        "Substitution to an approved Lesotho supplier to protect "
+                        "the programme from supply-chain delays."
+                    ),
+                    "source_instruction_id": None,
+                    "source_rfi_id": roof_rfi.id,
+                    "proposed_by_user_id": users["agent@thababosiu.co.ls"].id,
+                    "submitted_by_user_id": users["agent@thababosiu.co.ls"].id,
+                    "submitted_at": datetime(2026, 11, 20, tzinfo=UTC),
+                    "status": VariationStatus.CERTIFIED,
+                    "claimed_amount": Decimal("250000.00"),
+                    "assessed_amount": Decimal("220000.00"),
+                    "certified_amount": Decimal("220000.00"),
+                    "qs_assessed_by_user_id": users["qs@mokoena.co.ls"].id,
+                    "qs_assessed_at": datetime(2026, 11, 25, tzinfo=UTC),
+                    "approved_by_user_id": users["agent@thababosiu.co.ls"].id,
+                    "approved_at": datetime(2026, 11, 28, tzinfo=UTC),
+                    "rejection_reason": None,
+                    "supporting_document_id": documents[
+                        "JBCC Principal Building Agreement (Signed)"
+                    ].id,
+                    "payment_certificate_id": certificate.id,
+                },
+            )
+            for variation_seed in variation_seeds:
+                variation = await session.scalar(
+                    select(Variation)
+                    .where(
+                        Variation.project_id == project.id,
+                        Variation.variation_number
+                        == variation_seed["variation_number"],
+                    )
+                    .limit(1),
+                )
+                if variation is None:
+                    variation = Variation(
+                        project_id=project.id,
+                        **variation_seed,
+                    )
+                    session.add(variation)
+                    await session.flush()
+                    variation_status = variation.status
+                    if variation_status is VariationStatus.SUBMITTED:
+                        actor = users["foreman@maseruelectrical.co.ls"]
+                        event_type = "variation.submitted"
+                        actor_role = ProjectRole.SUBCONTRACTOR
+                    else:
+                        actor = users["qs@mokoena.co.ls"]
+                        event_type = "variation.certified"
+                        actor_role = ProjectRole.QUANTITY_SURVEYOR
+                    events.append(
+                        _event(
+                            "variation",
+                            variation.id,
+                            event_type,
+                            {
+                                "project_id": str(project.id),
+                                "variation_number": variation.variation_number,
+                                "status_before": None,
+                                "status_after": variation.status.value,
+                                "claimed_amount": str(variation.claimed_amount),
+                                "assessed_amount": (
+                                    str(variation.assessed_amount)
+                                    if variation.assessed_amount is not None
+                                    else None
+                                ),
+                                "certified_amount": (
+                                    str(variation.certified_amount)
+                                    if variation.certified_amount is not None
+                                    else None
+                                ),
+                            },
+                            actor=actor,
+                            actor_role=actor_role,
+                        ),
+                    )
+                else:
+                    _set_fields(variation, variation_seed)
+
+            notification_seeds = (
+                (
+                    users["qs@mokoena.co.ls"],
+                    "Variation VO-001 awaits assessment",
+                    "Additional excavation to revised foundation depth",
+                    f"/projects/{project.id}?tab=variations",
+                ),
+                (
+                    users["foreman@maseruelectrical.co.ls"],
+                    "Instruction SI-001 issued",
+                    instruction.title,
+                    f"/projects/{project.id}?tab=instructions",
+                ),
+                (
+                    users["agent@thababosiu.co.ls"],
+                    "Payment Certificate PC-001 issued",
+                    "Certified amount: ZAR 3,200,000.00; retention: ZAR 160,000.00.",
+                    f"/projects/{project.id}?tab=payments",
+                ),
+            )
+            for recipient, notification_title, message, action_url in notification_seeds:
+                exists = await session.scalar(
+                    select(Notification.id)
+                    .where(
+                        Notification.user_id == recipient.id,
+                        Notification.project_id == project.id,
+                        Notification.title == notification_title,
+                    )
+                    .limit(1),
+                )
+                if exists is None:
+                    session.add(
+                        Notification(
+                            user_id=recipient.id,
+                            tenant_id=recipient.tenant_id,
+                            project_id=project.id,
+                            title=notification_title,
+                            message=message,
+                            action_url=action_url,
                         ),
                     )
 

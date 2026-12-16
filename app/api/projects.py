@@ -30,6 +30,7 @@ from app.repositories.projects import (
     list_project_rfis,
     list_user_projects,
 )
+from app.services.commercial_events import notify_project_roles, notify_user
 from app.schemas.projects import (
     CommercialRecordRead,
     DocumentCreate,
@@ -58,6 +59,9 @@ async def create_project(
         name=data.name,
         reference=data.reference,
         status=ProjectStatus.ACTIVE,
+        original_contract_sum=data.original_contract_sum,
+        retention_percentage=data.retention_percentage,
+        currency=data.currency,
     )
     session.add(project)
     await session.flush()
@@ -161,9 +165,20 @@ async def create_document(
     session: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> DocumentRead:
-    await require_project_membership(project_id, current_user, session)
+    membership = await require_project_membership(project_id, current_user, session)
+    if membership.role not in {
+        ProjectRole.MAIN_CONTRACTOR,
+        ProjectRole.QUANTITY_SURVEYOR,
+        ProjectRole.CONSULTANT,
+        ProjectRole.PRINCIPAL_AGENT,
+    }:
+        raise HTTPException(
+            status_code=403,
+            detail="You are not authorised to register project documents",
+        )
     document = Document(
         project_id=project_id,
+        originating_tenant_id=current_user.tenant_id,
         title=data.title,
         file_url=str(data.file_url),
         revision=1,
@@ -207,10 +222,11 @@ async def create_document(
         ],
     )
     await session.commit()
-    await session.refresh(document)
+    await session.refresh(document, attribute_names=["originating_tenant"])
     return DocumentRead.model_validate(
         {
             **document.__dict__,
+            "originating_tenant_name": document.originating_tenant_name,
             "revision_history": [revision],
         },
     )
@@ -228,7 +244,17 @@ async def create_document_revision(
     session: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> DocumentRevisionRead:
-    await require_project_membership(project_id, current_user, session)
+    membership = await require_project_membership(project_id, current_user, session)
+    if membership.role not in {
+        ProjectRole.MAIN_CONTRACTOR,
+        ProjectRole.QUANTITY_SURVEYOR,
+        ProjectRole.CONSULTANT,
+        ProjectRole.PRINCIPAL_AGENT,
+    }:
+        raise HTTPException(
+            status_code=403,
+            detail="You are not authorised to issue document revisions",
+        )
     document = await session.scalar(
         select(Document)
         .options(selectinload(Document.revision_history))
@@ -285,7 +311,17 @@ async def archive_document(
     session: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> None:
-    await require_project_membership(project_id, current_user, session)
+    membership = await require_project_membership(project_id, current_user, session)
+    if membership.role not in {
+        ProjectRole.MAIN_CONTRACTOR,
+        ProjectRole.QUANTITY_SURVEYOR,
+        ProjectRole.CONSULTANT,
+        ProjectRole.PRINCIPAL_AGENT,
+    }:
+        raise HTTPException(
+            status_code=403,
+            detail="You are not authorised to archive project documents",
+        )
     document = await session.scalar(
         select(Document).where(
             Document.id == document_id,
@@ -322,7 +358,17 @@ async def restore_document(
     session: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> DocumentRead:
-    await require_project_membership(project_id, current_user, session)
+    membership = await require_project_membership(project_id, current_user, session)
+    if membership.role not in {
+        ProjectRole.MAIN_CONTRACTOR,
+        ProjectRole.QUANTITY_SURVEYOR,
+        ProjectRole.CONSULTANT,
+        ProjectRole.PRINCIPAL_AGENT,
+    }:
+        raise HTTPException(
+            status_code=403,
+            detail="You are not authorised to restore project documents",
+        )
     document = await session.scalar(
         select(Document)
         .options(selectinload(Document.revision_history))
@@ -379,7 +425,15 @@ async def create_rfi(
     session: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> RFIRead:
-    await require_project_membership(project_id, current_user, session)
+    membership = await require_project_membership(project_id, current_user, session)
+    if membership.role not in {
+        ProjectRole.MAIN_CONTRACTOR,
+        ProjectRole.SUBCONTRACTOR,
+    }:
+        raise HTTPException(
+            status_code=403,
+            detail="Only the main contractor or subcontractor can raise an RFI",
+        )
     document = await session.scalar(
         select(Document).where(
             Document.id == data.document_id,
@@ -443,10 +497,22 @@ async def update_rfi(
     )
     if rfi is None:
         raise HTTPException(status_code=404, detail="RFI not found")
+    previous_assignee = rfi.assigned_to_user_id
+    previous_response = rfi.response
     updates = data.model_dump(exclude_unset=True)
     if not updates:
         raise HTTPException(status_code=422, detail="Provide an RFI response or status")
     if "response" in updates:
+        if membership.role not in {
+            ProjectRole.MAIN_CONTRACTOR,
+            ProjectRole.QUANTITY_SURVEYOR,
+            ProjectRole.CONSULTANT,
+            ProjectRole.PRINCIPAL_AGENT,
+        }:
+            raise HTTPException(
+                status_code=403,
+                detail="Only the main contractor or consultant can respond to an RFI",
+            )
         if updates["response"] is None:
             raise HTTPException(status_code=422, detail="A response cannot be cleared")
         rfi.response = updates["response"]
@@ -472,6 +538,18 @@ async def update_rfi(
                     detail="The assignee must be a member of this project",
                 )
         rfi.assigned_to_user_id = assigned_user_id
+        if assigned_user_id is not None and assigned_user_id != previous_assignee:
+            assigned_user = await session.get(User, assigned_user_id)
+            if assigned_user is not None:
+                notify_user(
+                    session,
+                    user_id=assigned_user.id,
+                    tenant_id=assigned_user.tenant_id,
+                    project_id=project_id,
+                    title="RFI assigned to you",
+                    message=rfi.title,
+                    action_url=f"/projects/{project_id}?tab=rfis",
+                )
     if "status" in updates:
         new_status = updates["status"]
         if new_status is not rfi.status and membership.role is not ProjectRole.MAIN_CONTRACTOR:
@@ -486,6 +564,21 @@ async def update_rfi(
             )
         rfi.status = new_status
         rfi.closed_at = datetime.now(UTC) if new_status is RFIStatus.CLOSED else None
+    if rfi.response != previous_response:
+        await notify_project_roles(
+            session,
+            project_id=project_id,
+            roles={
+                ProjectRole.MAIN_CONTRACTOR,
+                ProjectRole.QUANTITY_SURVEYOR,
+                ProjectRole.CONSULTANT,
+                ProjectRole.PRINCIPAL_AGENT,
+            },
+            actor_user_id=current_user.id,
+            title="RFI response added",
+            message=rfi.title,
+            action_url=f"/projects/{project_id}?tab=rfis",
+        )
     session.add(
         OutboxEvent(
             aggregate_type="rfi",

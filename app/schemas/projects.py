@@ -11,6 +11,7 @@ from pydantic import (
     field_validator,
     model_validator,
 )
+from decimal import Decimal
 
 from app.models.enums import (
     CommercialStage,
@@ -29,6 +30,9 @@ class ReadModel(BaseModel):
 class ProjectCreate(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     reference: str = Field(min_length=1, max_length=100)
+    original_contract_sum: Decimal = Field(default=Decimal("0"), ge=0, max_digits=14, decimal_places=2)
+    retention_percentage: Decimal = Field(default=Decimal("0"), ge=0, le=100, max_digits=5, decimal_places=2)
+    currency: str = Field(default="ZAR", min_length=3, max_length=3, pattern=r"^[A-Z]{3}$")
 
     @field_validator("name", "reference")
     @classmethod
@@ -46,6 +50,9 @@ class ProjectRead(ReadModel):
     status: ProjectStatus
     created_at: datetime
     role: ProjectRole | None = None
+    original_contract_sum: Decimal = Decimal("0")
+    retention_percentage: Decimal = Decimal("0")
+    currency: str = "ZAR"
 
 
 class DocumentCreate(BaseModel):
@@ -87,6 +94,8 @@ class DocumentRevisionCreate(BaseModel):
 class DocumentRead(ReadModel):
     id: UUID
     project_id: UUID
+    originating_tenant_id: UUID | None
+    originating_tenant_name: str | None = None
     title: str
     file_url: str
     revision: int

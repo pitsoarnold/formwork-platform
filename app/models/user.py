@@ -14,7 +14,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, UUIDPrimaryKey
-from app.models.enums import OrganizationRole, enum_column
+from app.models.enums import OrganizationRole, PlatformRole, enum_column
 
 
 class User(UUIDPrimaryKey, Base):
@@ -40,6 +40,10 @@ class User(UUIDPrimaryKey, Base):
     role: Mapped[OrganizationRole] = mapped_column(
         enum_column(OrganizationRole, "organization_role"),
         nullable=False,
+    )
+    platform_role: Mapped[PlatformRole | None] = mapped_column(
+        enum_column(PlatformRole, "platform_role"),
+        nullable=True,
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),

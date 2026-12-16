@@ -21,6 +21,7 @@ import { Link, useParams } from 'react-router-dom'
 import { apiClient, getApiErrorMessage } from '../api/client'
 import { useAuth } from '../auth/useAuth'
 import { StatusBadge } from '../components/StatusBadge'
+import { CommercialChainPanel } from '../components/CommercialChainPanel'
 import { downloadCommercialRegisterCsv } from '../utils/commercialCsv'
 import type {
   CommercialRecord,
@@ -95,6 +96,18 @@ export function ProjectDetailPage() {
 
   const isMainContractor =
     projectQuery.data?.role === 'main_contractor'
+  const canManageDocuments = [
+    'main_contractor',
+    'quantity_surveyor',
+    'consultant',
+    'principal_agent',
+  ].includes(projectQuery.data?.role ?? '')
+  const canRespondToRfi = [
+    'main_contractor',
+    'quantity_surveyor',
+    'consultant',
+    'principal_agent',
+  ].includes(projectQuery.data?.role ?? '')
   const selectedCommercialStage: CommercialStage =
     !isMainContractor &&
     commercialStage !== 'variation' &&
@@ -437,7 +450,21 @@ export function ProjectDetailPage() {
         </div>
       </div>
 
-      <section className="surface-card p-5 sm:p-6">
+      <CommercialChainPanel
+        projectId={project.id}
+        projectReference={project.reference}
+        currency={project.currency}
+        role={project.role}
+        currentUserId={user?.id}
+        rfis={project.rfis}
+        documents={project.documents}
+      />
+
+      <details className="surface-card p-5 sm:p-6 print:hidden">
+        <summary className="cursor-pointer text-sm font-bold uppercase tracking-wide text-slate-600">
+          Legacy commercial records (pre-governed workflow)
+        </summary>
+        <div className="pt-4">
         <div className="-mx-5 -mt-5 mb-4 flex items-start gap-3 border-b-2 border-navy bg-slate-100 px-5 py-4 sm:-mx-6 sm:-mt-6 sm:px-6">
           <div className="flex min-w-0 items-start gap-3">
             <span className="stat-icon bg-brand-50 text-brand-700">
@@ -758,7 +785,8 @@ export function ProjectDetailPage() {
             </button>
           </div>
         </form>
-      </section>
+        </div>
+      </details>
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1.3fr)_minmax(300px,0.7fr)]">
         <div className="space-y-6">
@@ -813,6 +841,9 @@ export function ProjectDetailPage() {
                         <p className="mt-1 text-xs text-muted">
                           Rev {document.revision}.0 · Added{' '}
                           {formatDate(document.created_at)}
+                          {document.originating_tenant_name
+                            ? ` · Issued by ${document.originating_tenant_name}`
+                            : ''}
                         </p>
                       </div>
                       <StatusBadge
@@ -832,7 +863,7 @@ export function ProjectDetailPage() {
                       >
                         <ExternalLink size={16} aria-hidden="true" />
                       </a>
-                      {document.status === 'archived' ? (
+                      {canManageDocuments && document.status === 'archived' ? (
                         <button
                           type="button"
                           className="icon-button shrink-0"
@@ -847,7 +878,7 @@ export function ProjectDetailPage() {
                         >
                           <RotateCcw size={16} aria-hidden="true" />
                         </button>
-                      ) : (
+                      ) : canManageDocuments ? (
                         <>
                           <button
                             type="button"
@@ -881,7 +912,7 @@ export function ProjectDetailPage() {
                             <Archive size={16} aria-hidden="true" />
                           </button>
                         </>
-                      )}
+                      ) : null}
                     </div>
                     <details className="ml-[52px] mt-3 text-xs text-muted">
                       <summary className="w-fit cursor-pointer font-medium text-navy">
@@ -895,7 +926,10 @@ export function ProjectDetailPage() {
                           >
                             <span>
                               Revision {revision.revision}: {revision.title} ·{' '}
-                              {formatDate(revision.created_at)}
+                              {formatDate(revision.created_at)} ·{' '}
+                              {revision.revision === document.revision
+                                ? 'Current'
+                                : 'Superseded'}
                             </span>
                             <a
                               className="font-medium text-navy hover:text-navy-dark"
@@ -1048,7 +1082,7 @@ export function ProjectDetailPage() {
                         </p>
                       )}
                       <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
-                        <form
+                        {canRespondToRfi && <form
                           className="flex min-w-0 flex-1 gap-2"
                           onSubmit={(event) => {
                             event.preventDefault()
@@ -1083,7 +1117,7 @@ export function ProjectDetailPage() {
                           >
                             Respond
                           </button>
-                        </form>
+                        </form>}
                         {isMainContractor && (
                           <label className="field min-w-40">
                             <span className="sr-only">Assign {rfi.title}</span>
@@ -1141,7 +1175,7 @@ export function ProjectDetailPage() {
         </div>
 
         <aside className="space-y-6">
-          <section className="surface-card p-5 sm:p-6">
+          {canManageDocuments && <section className="surface-card p-5 sm:p-6">
           <div className="-mx-5 -mt-5 mb-5 flex items-start gap-3 border-b-2 border-navy bg-slate-100 px-5 py-4 sm:-mx-6 sm:-mt-6 sm:px-6">
               <span className="stat-icon bg-brand-50 text-brand-700">
                 <Plus size={19} aria-hidden="true" />
@@ -1195,8 +1229,10 @@ export function ProjectDetailPage() {
                 {createDocument.isPending ? 'Adding document…' : 'Add document'}
               </button>
             </form>
-          </section>
+          </section>}
 
+          {(project.role === 'main_contractor' ||
+            project.role === 'subcontractor') && (
           <section className="surface-card p-5 sm:p-6">
             <div className="-mx-5 -mt-5 mb-5 flex items-start gap-3 border-b-2 border-navy bg-slate-100 px-5 py-4 sm:-mx-6 sm:-mt-6 sm:px-6">
               <span className="stat-icon bg-violet-50 text-violet-700">
@@ -1274,6 +1310,7 @@ export function ProjectDetailPage() {
               )}
             </form>
           </section>
+          )}
 
           <section className="surface-card p-5 sm:p-6">
             <div className="-mx-5 -mt-5 mb-5 flex items-start gap-3 border-b-2 border-navy bg-slate-100 px-5 py-4 sm:-mx-6 sm:-mt-6 sm:px-6">
@@ -1358,6 +1395,8 @@ export function ProjectDetailPage() {
                     >
                       <option value="subcontractor">Subcontractor</option>
                       <option value="consultant">Consultant</option>
+                      <option value="principal_agent">Principal Agent</option>
+                      <option value="quantity_surveyor">Quantity Surveyor</option>
                       <option value="client">Client</option>
                     </select>
                   </div>

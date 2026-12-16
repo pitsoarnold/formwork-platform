@@ -8,6 +8,7 @@ from sqlalchemy import (
     Index,
     String,
     Text,
+    UniqueConstraint,
     func,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -19,6 +20,7 @@ from app.models.enums import RFIStatus, enum_column
 class RFI(UUIDPrimaryKey, Base):
     __tablename__ = "rfis"
     __table_args__ = (
+        UniqueConstraint("id", "project_id", name="uq_rfis_id_project"),
         ForeignKeyConstraint(
             ["document_id", "project_id"],
             ["documents.id", "documents.project_id"],

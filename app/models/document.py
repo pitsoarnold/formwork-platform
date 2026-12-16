@@ -28,6 +28,10 @@ class Document(UUIDPrimaryKey, Base):
         ForeignKey("projects.id", ondelete="CASCADE"),
         nullable=False,
     )
+    originating_tenant_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("tenants.id", ondelete="SET NULL"),
+        nullable=True,
+    )
     title: Mapped[str] = mapped_column(String, nullable=False)
     file_url: Mapped[str] = mapped_column(String, nullable=False)
     revision: Mapped[int] = mapped_column(
@@ -59,8 +63,20 @@ class Document(UUIDPrimaryKey, Base):
         cascade="all, delete-orphan",
         order_by="DocumentRevision.revision",
     )
+    originating_tenant: Mapped["Tenant | None"] = relationship(
+        foreign_keys=[originating_tenant_id],
+    )
+
+    @property
+    def originating_tenant_name(self) -> str | None:
+        return (
+            self.originating_tenant.name
+            if self.originating_tenant is not None
+            else None
+        )
 
 
 from app.models.document_revision import DocumentRevision
 from app.models.project import Project
 from app.models.rfi import RFI
+from app.models.tenant import Tenant

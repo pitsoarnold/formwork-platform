@@ -54,7 +54,7 @@ In separate PowerShell terminals at the repository root:
 
 ```powershell
 .\.venv\Scripts\Activate.ps1
-python -m uvicorn app.main:app --reload
+python -m uvicorn app.main:app --reload --port 8103
 ```
 
 ```powershell
@@ -62,8 +62,8 @@ python -m uvicorn app.main:app --reload
 python -m app.workers.outbox
 ```
 
-The API is available at `http://localhost:8000`; interactive API documentation
-is at `http://localhost:8000/docs`. The outbox worker claims pending events with
+The API is available at `http://localhost:8103`; interactive API documentation
+is at `http://localhost:8103/docs`. The outbox worker claims pending events with
 `FOR UPDATE SKIP LOCKED`, prints each event, and records its processed time.
 
 ## Start the frontend
@@ -77,7 +77,7 @@ Copy-Item .env.example .env
 npm run dev
 ```
 
-The app is available at `http://localhost:5173`. Set
+The app is available at `http://localhost:4183`. Set
 `VITE_API_BASE_URL` in `frontend/.env` to override the backend URL.
 
 The frontend supports organization registration and sign-in, a protected

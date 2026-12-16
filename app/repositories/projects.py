@@ -56,7 +56,10 @@ async def list_project_documents(
 ) -> list[Document]:
     result = await session.scalars(
         select(Document)
-        .options(selectinload(Document.revision_history))
+        .options(
+            selectinload(Document.revision_history),
+            selectinload(Document.originating_tenant),
+        )
         .where(Document.project_id == project_id)
         .order_by(Document.created_at.desc(), Document.id),
     )

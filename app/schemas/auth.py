@@ -2,7 +2,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, EmailStr, Field, field_validator
 
-from app.models.enums import OrganizationRole
+from app.models.enums import OrganizationRole, PlatformRole
 
 
 class RegisterRequest(BaseModel):
@@ -58,6 +58,7 @@ class UserRead(BaseModel):
     tenant_id: UUID
     email: EmailStr
     role: OrganizationRole
+    platform_role: PlatformRole | None = None
 
 
 class AuthResponse(BaseModel):

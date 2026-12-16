@@ -14,6 +14,7 @@ from app.models.project import Project
 from app.models.project_invitation import ProjectInvitation
 from app.models.project_membership import ProjectMembership
 from app.models.user import User
+from app.services.commercial_events import notify_user
 from app.schemas.projects import (
     InvitationDetails,
     ProjectInvitationCreate,
@@ -115,6 +116,20 @@ async def create_project_invitation(
         invitation.invited_by_user_id = current_user.id
         invitation.expires_at = expires_at
     await session.flush()
+    invited_user = await session.scalar(
+        select(User).where(User.email == invitation.email),
+    )
+    if invited_user is not None:
+        project = await session.get(Project, project_id)
+        notify_user(
+            session,
+            user_id=invited_user.id,
+            tenant_id=invited_user.tenant_id,
+            project_id=project_id,
+            title="You have been invited to a project",
+            message=f"{project.name if project else 'A project'} - {invitation.role.value.replace('_', ' ')}",
+            action_url="/invitations/accept",
+        )
     session.add(
         OutboxEvent(
             aggregate_type="project",

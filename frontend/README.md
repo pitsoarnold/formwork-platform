@@ -12,3 +12,6 @@ npm install
 Copy-Item .env.example .env
 npm run dev
 ```
+
+The default development URLs are `http://127.0.0.1:4183` for Vite and
+`http://localhost:8103` for the backend API.
