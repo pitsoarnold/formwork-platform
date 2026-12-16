@@ -11,7 +11,7 @@ from app.core.config import get_settings
 app = FastAPI(title="FormWork API")
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=get_settings().cors_origins,
+    allow_origins=get_settings().cors_origins + ["http://127.0.0.1:4183", "http://localhost:4183"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
