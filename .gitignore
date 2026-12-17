@@ -14,3 +14,6 @@ venv/
 __pycache__/
 
 debug.log
+*.sqlite
+*.sqlite3
+

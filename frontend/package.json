@@ -12,6 +12,8 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@fontsource/ibm-plex-sans": "^5.3.1",
+    "@fontsource/ibm-plex-serif": "^5.3.1",
     "@supabase/supabase-js": "2.120.0",
     "@tanstack/react-query": "^5.108.6",
     "autoprefixer": "^10.7.1",
