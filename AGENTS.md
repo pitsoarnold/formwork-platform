@@ -1,3 +1,14 @@
+## Antigravity quota rules (added Dec 17)
+
+- Do NOT re-walk the whole app to discover findings — the findings already exist in docs/pilot-walkthrough-findings.md.
+- Read docs/stage2-scope.md first; that is the authoritative fix list.
+- Do all fixes (coding) first, then one /browser verification pass at the end.
+- Do NOT re-run /browser after each fix.
+- Run only affected tests per fix; run the full suite once at the end.
+- Do NOT touch data models in Stage 2 (per stage2-scope.md).
+- Do NOT start Phase 2 modules (People/Site/Procurement/Opportunities) in this run.
+
+
 # FormWork — Agent Instructions
 
 Read `docs/HANDOFF.md`. It is the single source of truth.

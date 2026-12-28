@@ -35,3 +35,17 @@ async def require_main_contractor(
             detail="Only the main contractor can manage project access",
         )
     return membership
+
+
+async def require_project_admin(
+    project_id: UUID,
+    user: User,
+    session: AsyncSession,
+) -> ProjectMembership:
+    membership = await require_project_membership(project_id, user, session)
+    if membership.role not in {ProjectRole.MAIN_CONTRACTOR, ProjectRole.CLIENT}:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only the main contractor or client can manage this project",
+        )
+    return membership

@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.api.deps import get_current_user, get_db
-from app.api.project_access import require_project_membership
+from app.api.project_access import require_project_admin, require_project_membership
 from app.models.document import Document
 from app.models.commercial_record import CommercialRecord
 from app.models.document_revision import DocumentRevision
@@ -41,6 +41,7 @@ from app.schemas.projects import (
     ProjectCreate,
     ProjectDetail,
     ProjectRead,
+    ProjectUpdate,
     RFICreate,
     RFIRead,
     RFIUpdate,
@@ -69,7 +70,7 @@ async def create_project(
         project_id=project.id,
         tenant_id=current_user.tenant_id,
         user_id=current_user.id,
-        role=ProjectRole.MAIN_CONTRACTOR,
+        role=data.creator_role,
     )
     session.add_all(
         [
@@ -82,6 +83,7 @@ async def create_project(
                     "project_id": str(project.id),
                     "tenant_id": str(current_user.tenant_id),
                     "created_by": str(current_user.id),
+                    "creator_role": data.creator_role.value,
                     "name": project.name,
                     "reference": project.reference,
                 },
@@ -91,7 +93,7 @@ async def create_project(
     await session.commit()
     await session.refresh(project)
     return ProjectRead.model_validate(
-        {**project.__dict__, "role": ProjectRole.MAIN_CONTRACTOR},
+        {**project.__dict__, "role": data.creator_role},
     )
 
 
@@ -138,6 +140,46 @@ async def read_project(
             CommercialRecordRead.model_validate(record)
             for record in await list_project_commercial_records(session, project_id)
         ],
+    )
+
+
+@router.patch("/{project_id}", response_model=ProjectRead)
+async def update_project(
+    project_id: UUID,
+    data: ProjectUpdate,
+    session: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> ProjectRead:
+    membership = await require_project_admin(project_id, current_user, session)
+    updates = data.model_dump(exclude_unset=True)
+    if not updates:
+        raise HTTPException(
+            status_code=422,
+            detail="Provide at least one project field to update",
+        )
+    project = await get_project(session, project_id)
+    assert project is not None
+    for field, value in updates.items():
+        setattr(project, field, value)
+    session.add(
+        OutboxEvent(
+            aggregate_type="project",
+            aggregate_id=project.id,
+            event_type="project.updated",
+            actor_user_id=current_user.id,
+            actor_role=membership.role.value,
+            tenant_id=current_user.tenant_id,
+            payload={
+                "project_id": str(project.id),
+                "updated_fields": sorted(updates.keys()),
+                "updated_by": str(current_user.id),
+            },
+        ),
+    )
+    await session.commit()
+    await session.refresh(project)
+    return ProjectRead.model_validate(
+        {**project.__dict__, "role": membership.role},
     )
 
 
@@ -552,10 +594,13 @@ async def update_rfi(
                 )
     if "status" in updates:
         new_status = updates["status"]
-        if new_status is not rfi.status and membership.role is not ProjectRole.MAIN_CONTRACTOR:
+        if new_status is not rfi.status and membership.role not in {
+            ProjectRole.MAIN_CONTRACTOR,
+            ProjectRole.PRINCIPAL_AGENT,
+        }:
             raise HTTPException(
                 status_code=403,
-                detail="Only the main contractor can change RFI status",
+                detail="Only the main contractor or principal agent can change RFI status",
             )
         if new_status is RFIStatus.CLOSED and not rfi.response:
             raise HTTPException(

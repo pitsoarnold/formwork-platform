@@ -138,3 +138,10 @@
 - **[MEDIUM] Revisiting an accepted or rotated invitation link gives generic `"Invitation unavailable"` / flash of `"Loading invitation…"`**  
   - **Observed:** Re-opening an already-accepted invitation URL displays `"Invitation unavailable"` (`410 This invitation has already been accepted`) without distinguishing whether the user is already a project member (with a link straight to `/projects`) vs an expired/replaced link.  
   - **Reproduction:** Accept an invitation as `qs@mokoena.co.ls` and revisit the same `/invitations/accept?token=...` URL.
+
+---
+
+## Deferred (Low Severity & Non-Scope Items)
+
+1. **[LOW] Seeded document URLs point to `https://example.com/...` dead links** — Real file uploads / storage (S3 / Supabase Storage) are explicitly deferred per `docs/HANDOFF.md` §12.4 and require data-model/storage decisions outside Stage 2.
+2. **[MEDIUM] `org_admin` organization-level colleague management UI** — Adding a full organization member management module is a new feature outside Stage 2's bugfix scope (and does not block project-level workflows).

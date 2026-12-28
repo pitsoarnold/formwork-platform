@@ -678,3 +678,160 @@ async def test_commercial_workflow_links_and_transitions_are_enforced(
         event_types = set(await session.scalars(select(OutboxEvent.event_type)))
     assert "commercial.instruction.created" in event_types
     assert "commercial.payment.status_changed" in event_types
+
+
+@pytest.mark.asyncio
+async def test_developer_can_create_project_as_client_update_baseline_and_invite_main_contractor(
+    client: AsyncClient,
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    dev_token = await register(client, "developer@example.com")
+    dev_headers = {"Authorization": f"Bearer {dev_token}"}
+    project = await client.post(
+        "/api/projects",
+        headers=dev_headers,
+        json={
+            "name": "Developer Mall",
+            "reference": "DM-001",
+            "creator_role": "client",
+            "original_contract_sum": "5000000.00",
+            "retention_percentage": "5.00",
+            "currency": "ZAR",
+        },
+    )
+    assert project.status_code == 201
+    data = project.json()
+    assert data["role"] == "client"
+    assert data["original_contract_sum"] == "5000000.00"
+    assert data["retention_percentage"] == "5.00"
+
+    project_id = data["id"]
+    mc_invite = await client.post(
+        f"/api/projects/{project_id}/invitations",
+        headers=dev_headers,
+        json={"email": "mc@example.com", "role": "main_contractor"},
+    )
+    assert mc_invite.status_code == 201
+
+    mc_reg = await client.post(
+        "/api/auth/register",
+        json={
+            "tenant_name": "MC Builders",
+            "email": "mc@example.com",
+            "password": "secure-password",
+            "invitation_token": mc_invite.json()["token"],
+        },
+    )
+    assert mc_reg.status_code == 201
+    mc_headers = {"Authorization": f"Bearer {mc_reg.json()['access_token']}"}
+
+    duplicate_mc = await client.post(
+        f"/api/projects/{project_id}/invitations",
+        headers=dev_headers,
+        json={"email": "mc2@example.com", "role": "main_contractor"},
+    )
+    assert duplicate_mc.status_code == 422
+
+    updated = await client.patch(
+        f"/api/projects/{project_id}",
+        headers=mc_headers,
+        json={
+            "original_contract_sum": "5500000.00",
+            "retention_percentage": "7.50",
+            "status": "active",
+        },
+    )
+    assert updated.status_code == 200
+    assert updated.json()["original_contract_sum"] == "5500000.00"
+    assert updated.json()["retention_percentage"] == "7.50"
+
+    sub_invite = await client.post(
+        f"/api/projects/{project_id}/invitations",
+        headers=mc_headers,
+        json={"email": "sub-role@example.com", "role": "subcontractor"},
+    )
+    sub_reg = await client.post(
+        "/api/auth/register",
+        json={
+            "tenant_name": "Sub Org",
+            "email": "sub-role@example.com",
+            "password": "secure-password",
+            "invitation_token": sub_invite.json()["token"],
+        },
+    )
+    forbidden_patch = await client.patch(
+        f"/api/projects/{project_id}",
+        headers={"Authorization": f"Bearer {sub_reg.json()['access_token']}"},
+        json={"original_contract_sum": "1.00"},
+    )
+    assert forbidden_patch.status_code == 403
+
+    async with session_factory() as session:
+        event_types = set(await session.scalars(select(OutboxEvent.event_type)))
+    assert "project.updated" in event_types
+
+
+@pytest.mark.asyncio
+async def test_principal_agent_can_close_and_reopen_rfi(client: AsyncClient) -> None:
+    main_token = await register(client, "pa-rfi-main@example.com")
+    main_headers = {"Authorization": f"Bearer {main_token}"}
+    project = await client.post(
+        "/api/projects",
+        headers=main_headers,
+        json={"name": "PA RFI Works", "reference": "PRW-001"},
+    )
+    project_id = project.json()["id"]
+    pa_invite = await client.post(
+        f"/api/projects/{project_id}/invitations",
+        headers=main_headers,
+        json={"email": "pa@example.com", "role": "principal_agent"},
+    )
+    pa_reg = await client.post(
+        "/api/auth/register",
+        json={
+            "tenant_name": "PA Studio",
+            "email": "pa@example.com",
+            "password": "secure-password",
+            "invitation_token": pa_invite.json()["token"],
+        },
+    )
+    pa_headers = {"Authorization": f"Bearer {pa_reg.json()['access_token']}"}
+    document = await client.post(
+        f"/api/projects/{project_id}/documents",
+        headers=main_headers,
+        json={
+            "title": "Arch Plan",
+            "file_url": "https://files.example.com/arch.pdf",
+        },
+    )
+    rfi = await client.post(
+        f"/api/projects/{project_id}/rfis",
+        headers=main_headers,
+        json={
+            "document_id": document.json()["id"],
+            "title": "Door schedule",
+            "description": "Confirm fire rating.",
+        },
+    )
+    rfi_id = rfi.json()["id"]
+
+    responded = await client.patch(
+        f"/api/projects/{project_id}/rfis/{rfi_id}",
+        headers=pa_headers,
+        json={"response": "60-minute FD60 rating."},
+    )
+    assert responded.status_code == 200
+    closed = await client.patch(
+        f"/api/projects/{project_id}/rfis/{rfi_id}",
+        headers=pa_headers,
+        json={"status": "closed"},
+    )
+    assert closed.status_code == 200
+    assert closed.json()["status"] == "closed"
+    reopened = await client.patch(
+        f"/api/projects/{project_id}/rfis/{rfi_id}",
+        headers=pa_headers,
+        json={"status": "open"},
+    )
+    assert reopened.status_code == 200
+    assert reopened.json()["status"] == "open"

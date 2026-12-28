@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user, get_db
-from app.api.project_access import require_main_contractor, require_project_membership
+from app.api.project_access import require_project_admin, require_project_membership
 from app.models.enums import ProjectRole
 from app.models.outbox_event import OutboxEvent
 from app.models.project import Project
@@ -24,7 +24,6 @@ from app.schemas.projects import (
 )
 from app.services.project_invitations import (
     accept_project_invitation,
-    ensure_main_contractor_role,
     get_valid_invitation,
     hash_invitation_token,
 )
@@ -71,8 +70,32 @@ async def create_project_invitation(
     session: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> ProjectInvitationCreated:
-    await require_main_contractor(project_id, current_user, session)
-    ensure_main_contractor_role(data.role)
+    await require_project_admin(project_id, current_user, session)
+    if data.role is ProjectRole.MAIN_CONTRACTOR:
+        existing_mc = await session.scalar(
+            select(ProjectMembership.id).where(
+                ProjectMembership.project_id == project_id,
+                ProjectMembership.role == ProjectRole.MAIN_CONTRACTOR,
+            ),
+        )
+        if existing_mc is not None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="This project already has a main contractor",
+            )
+        pending_mc = await session.scalar(
+            select(ProjectInvitation.id).where(
+                ProjectInvitation.project_id == project_id,
+                ProjectInvitation.role == ProjectRole.MAIN_CONTRACTOR,
+                ProjectInvitation.accepted_at.is_(None),
+                ProjectInvitation.email != str(data.email),
+            ),
+        )
+        if pending_mc is not None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="A main contractor invitation is already pending",
+            )
     membership = await session.scalar(
         select(ProjectMembership)
         .join(User, User.id == ProjectMembership.user_id)
@@ -161,7 +184,7 @@ async def read_project_invitations(
     session: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> list[ProjectInvitationRead]:
-    await require_main_contractor(project_id, current_user, session)
+    await require_project_admin(project_id, current_user, session)
     invitations = await session.scalars(
         select(ProjectInvitation)
         .where(ProjectInvitation.project_id == project_id)
@@ -183,7 +206,7 @@ async def revoke_project_invitation(
     session: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> None:
-    await require_main_contractor(project_id, current_user, session)
+    await require_project_admin(project_id, current_user, session)
     invitation = await session.scalar(
         select(ProjectInvitation).where(
             ProjectInvitation.id == invitation_id,
@@ -219,7 +242,7 @@ async def remove_project_member(
     session: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> None:
-    await require_main_contractor(project_id, current_user, session)
+    await require_project_admin(project_id, current_user, session)
     if member_user_id == current_user.id:
         raise HTTPException(
             status_code=409,

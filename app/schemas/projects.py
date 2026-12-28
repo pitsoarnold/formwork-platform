@@ -30,6 +30,7 @@ class ReadModel(BaseModel):
 class ProjectCreate(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     reference: str = Field(min_length=1, max_length=100)
+    creator_role: ProjectRole = ProjectRole.MAIN_CONTRACTOR
     original_contract_sum: Decimal = Field(default=Decimal("0"), ge=0, max_digits=14, decimal_places=2)
     retention_percentage: Decimal = Field(default=Decimal("0"), ge=0, le=100, max_digits=5, decimal_places=2)
     currency: str = Field(default="ZAR", min_length=3, max_length=3, pattern=r"^[A-Z]{3}$")
@@ -40,6 +41,53 @@ class ProjectCreate(BaseModel):
         value = value.strip()
         if not value:
             raise ValueError("This field must not be blank")
+        return value
+
+    @field_validator("creator_role")
+    @classmethod
+    def validate_creator_role(cls, value: ProjectRole) -> ProjectRole:
+        if value not in {
+            ProjectRole.MAIN_CONTRACTOR,
+            ProjectRole.CLIENT,
+            ProjectRole.PRINCIPAL_AGENT,
+        }:
+            raise ValueError(
+                "Project creator must be main_contractor, client, or principal_agent",
+            )
+        return value
+
+
+class ProjectUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    reference: str | None = Field(default=None, min_length=1, max_length=100)
+    status: ProjectStatus | None = None
+    original_contract_sum: Decimal | None = Field(
+        default=None,
+        ge=0,
+        max_digits=14,
+        decimal_places=2,
+    )
+    retention_percentage: Decimal | None = Field(
+        default=None,
+        ge=0,
+        le=100,
+        max_digits=5,
+        decimal_places=2,
+    )
+    currency: str | None = Field(
+        default=None,
+        min_length=3,
+        max_length=3,
+        pattern=r"^[A-Z]{3}$",
+    )
+
+    @field_validator("name", "reference")
+    @classmethod
+    def strip_optional_text(cls, value: str | None) -> str | None:
+        if value is not None:
+            value = value.strip()
+            if not value:
+                raise ValueError("This field must not be blank")
         return value
 
 
@@ -164,13 +212,6 @@ class ProjectInvitationCreate(BaseModel):
     @classmethod
     def normalize_email(cls, value: object) -> object:
         return value.strip().lower() if isinstance(value, str) else value
-
-    @field_validator("role")
-    @classmethod
-    def prevent_inviting_main_contractor(cls, value: ProjectRole) -> ProjectRole:
-        if value is ProjectRole.MAIN_CONTRACTOR:
-            raise ValueError("The main contractor role cannot be assigned by invitation")
-        return value
 
 
 class ProjectInvitationRead(ReadModel):
