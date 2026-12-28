@@ -390,7 +390,7 @@ The stakeholder audit (`docs/current-state-stakeholder-audit.md`) and the pilot 
 8. **Row-level tenancy with RLS backstop** is the intended model for scale; **project membership** is the current enforcement.
 9. **Tiered tenancy (Starter → Enterprise)** is architecture to support; only implement tiers as customers demand.
 10. **Pilot meetings come before more coding.**
-
+11. **Read docs/pilot-feedback.md** for up to date context on pilot feedback
 ---
 
 ## 14. Repository docs (current state)
