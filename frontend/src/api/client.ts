@@ -15,8 +15,29 @@ apiClient.interceptors.request.use((config) => {
   return config
 })
 
+apiClient.interceptors.response.use(
+  (response) => response,
+  (error: unknown) => {
+    if (axios.isAxiosError(error) && error.response?.status === 401) {
+      const requestUrl = error.config?.url ?? ''
+      const isAuthEndpoint =
+        requestUrl.includes('/api/auth/login') ||
+        requestUrl.includes('/api/auth/register')
+      if (!isAuthEndpoint && localStorage.getItem('formwork_access_token')) {
+        localStorage.removeItem('formwork_access_token')
+        window.dispatchEvent(new CustomEvent('formwork:unauthorized'))
+      }
+    }
+    return Promise.reject(error)
+  },
+)
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
+}
+
+function cleanValidationMessage(message: string): string {
+  return message.replace(/^Value error,\s*/i, '').trim()
 }
 
 function formatValidationErrors(errors: unknown[]): string {
@@ -40,7 +61,7 @@ function formatValidationErrors(errors: unknown[]): string {
       )
       .join(' ')
 
-    return [`${field ? `${field}: ` : ''}${error.msg}`]
+    return [`${field ? `${field}: ` : ''}${cleanValidationMessage(error.msg)}`]
   })
 
   return messages.length > 0

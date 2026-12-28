@@ -125,7 +125,7 @@ export function DashboardLayout() {
         </div>
       </aside>
 
-      <div className="min-h-screen lg:pl-[260px]">
+      <div className="min-h-screen min-w-0 lg:pl-[260px]">
         <header className="sticky top-0 z-20 flex h-[68px] items-center justify-between border-b border-slate-200 bg-white px-5 sm:px-8">
           <div className="flex min-w-0 items-center gap-3">
             <button
@@ -182,7 +182,7 @@ export function DashboardLayout() {
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-[1440px] px-5 py-7 sm:px-8 sm:py-8">
+        <main className="mx-auto w-full min-w-0 max-w-[1440px] px-5 py-7 sm:px-8 sm:py-8">
           <Outlet />
         </main>
       </div>

@@ -65,9 +65,20 @@ export function InvitationPage() {
           <p className="mt-2 text-sm text-red-700" role="alert">
             {getApiErrorMessage(invitationQuery.error)}
           </p>
-          <Link className="button-secondary mx-auto mt-5" to="/projects">
-            Back to FormWork
-          </Link>
+          <p className="mt-2 text-xs leading-5 text-muted">
+            If you already accepted this invitation or were sent a newer link,
+            you can open your workspace directly.
+          </p>
+          <div className="mt-5 flex flex-wrap justify-center gap-3">
+            <Link className="button-primary" to="/projects">
+              {user ? 'Go to your projects' : 'Back to FormWork'}
+            </Link>
+            {!user && (
+              <Link className="button-secondary" to="/login">
+                Sign in
+              </Link>
+            )}
+          </div>
         </section>
       </main>
     )

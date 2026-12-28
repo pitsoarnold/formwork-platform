@@ -75,6 +75,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null)
   }, [])
 
+  useEffect(() => {
+    function handleUnauthorized() {
+      setUser(null)
+    }
+    window.addEventListener('formwork:unauthorized', handleUnauthorized)
+    return () => {
+      window.removeEventListener('formwork:unauthorized', handleUnauthorized)
+    }
+  }, [])
+
   const value = useMemo(
     () => ({ user, isLoading, login, register, logout }),
     [user, isLoading, login, register, logout],

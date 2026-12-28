@@ -12,7 +12,20 @@ import { Link } from 'react-router-dom'
 
 import { apiClient, getApiErrorMessage } from '../api/client'
 import { StatusBadge } from '../components/StatusBadge'
-import type { Project } from '../api/types'
+import type { Project, ProjectRole } from '../api/types'
+
+type CreatorRole = Extract<
+  ProjectRole,
+  'main_contractor' | 'client' | 'principal_agent'
+>
+
+const creatorRoleOptions: Array<{ value: CreatorRole; label: string }> = [
+  { value: 'main_contractor', label: 'Main Contractor' },
+  { value: 'client', label: 'Developer / Client' },
+  { value: 'principal_agent', label: 'Principal Agent' },
+]
+
+const currencyOptions = ['ZAR', 'LSL', 'USD', 'BWP', 'NAD', 'EUR', 'GBP']
 
 export function ProjectsPage() {
   const queryClient = useQueryClient()
@@ -20,6 +33,11 @@ export function ProjectsPage() {
   const [isCreateOpen, setIsCreateOpen] = useState(false)
   const [name, setName] = useState('')
   const [reference, setReference] = useState('')
+  const [creatorRole, setCreatorRole] =
+    useState<CreatorRole>('main_contractor')
+  const [contractSum, setContractSum] = useState('0')
+  const [retentionPercentage, setRetentionPercentage] = useState('5')
+  const [currency, setCurrency] = useState('ZAR')
   const [formError, setFormError] = useState('')
 
   const projectsQuery = useQuery({
@@ -31,7 +49,14 @@ export function ProjectsPage() {
   })
 
   const createProject = useMutation({
-    mutationFn: async (project: { name: string; reference: string }) => {
+    mutationFn: async (project: {
+      name: string
+      reference: string
+      creator_role: CreatorRole
+      original_contract_sum: string
+      retention_percentage: string
+      currency: string
+    }) => {
       const { data } = await apiClient.post<Project>('/api/projects', project)
       return data
     },
@@ -39,6 +64,10 @@ export function ProjectsPage() {
       await queryClient.invalidateQueries({ queryKey: ['projects'] })
       setName('')
       setReference('')
+      setCreatorRole('main_contractor')
+      setContractSum('0')
+      setRetentionPercentage('5')
+      setCurrency('ZAR')
       setIsCreateOpen(false)
     },
     onError: (error: unknown) => setFormError(getApiErrorMessage(error)),
@@ -53,11 +82,18 @@ export function ProjectsPage() {
   function handleCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setFormError('')
-    createProject.mutate({ name, reference })
+    createProject.mutate({
+      name,
+      reference,
+      creator_role: creatorRole,
+      original_contract_sum: contractSum || '0',
+      retention_percentage: retentionPercentage || '0',
+      currency,
+    })
   }
 
   return (
-    <div className="space-y-8">
+    <div className="min-w-0 space-y-8">
       <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
         <div>
           <p className="eyebrow">Workspace / Projects</p>
@@ -232,7 +268,7 @@ export function ProjectsPage() {
                   Create a project
                 </h2>
                 <p className="mt-2 text-sm leading-6 text-muted">
-                  You’ll be added as this project’s main contractor.
+                  You’ll be added to this project in the role you choose below.
                 </p>
               </div>
               <button
@@ -256,16 +292,81 @@ export function ProjectsPage() {
                   required
                 />
               </div>
-              <div className="field">
-                <label htmlFor="project-reference">Project reference</label>
-                <input
-                  id="project-reference"
-                  name="reference"
-                  value={reference}
-                  onChange={(event) => setReference(event.target.value)}
-                  maxLength={100}
-                  required
-                />
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="field">
+                  <label htmlFor="project-reference">Project reference</label>
+                  <input
+                    id="project-reference"
+                    name="reference"
+                    value={reference}
+                    onChange={(event) => setReference(event.target.value)}
+                    maxLength={100}
+                    required
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="project-creator-role">Your project role</label>
+                  <select
+                    id="project-creator-role"
+                    name="creator_role"
+                    value={creatorRole}
+                    onChange={(event) =>
+                      setCreatorRole(event.target.value as CreatorRole)
+                    }
+                  >
+                    {creatorRoleOptions.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <div className="field sm:col-span-1">
+                  <label htmlFor="project-currency">Currency</label>
+                  <select
+                    id="project-currency"
+                    name="currency"
+                    value={currency}
+                    onChange={(event) => setCurrency(event.target.value)}
+                  >
+                    {currencyOptions.map((code) => (
+                      <option key={code} value={code}>
+                        {code}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="field sm:col-span-1">
+                  <label htmlFor="project-contract-sum">Contract sum</label>
+                  <input
+                    id="project-contract-sum"
+                    name="original_contract_sum"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={contractSum}
+                    onChange={(event) => setContractSum(event.target.value)}
+                    required
+                  />
+                </div>
+                <div className="field sm:col-span-1">
+                  <label htmlFor="project-retention">Retention (%)</label>
+                  <input
+                    id="project-retention"
+                    name="retention_percentage"
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="0.01"
+                    value={retentionPercentage}
+                    onChange={(event) =>
+                      setRetentionPercentage(event.target.value)
+                    }
+                    required
+                  />
+                </div>
               </div>
               {formError && (
                 <p className="form-error" role="alert">

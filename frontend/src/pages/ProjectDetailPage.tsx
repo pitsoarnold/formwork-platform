@@ -13,8 +13,10 @@ import {
   Plus,
   RotateCcw,
   Send,
+  Settings2,
   Trash2,
   UserPlus,
+  X,
 } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 
@@ -33,6 +35,7 @@ import type {
   ProjectInvitation,
   ProjectMember,
   ProjectRole,
+  ProjectStatus,
   RFI,
 } from '../api/types'
 
@@ -82,6 +85,14 @@ export function ProjectDetailPage() {
   const [paymentReferences, setPaymentReferences] = useState<
     Record<string, string>
   >({})
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false)
+  const [editName, setEditName] = useState('')
+  const [editReference, setEditReference] = useState('')
+  const [editStatus, setEditStatus] = useState<ProjectStatus>('active')
+  const [editContractSum, setEditContractSum] = useState('')
+  const [editRetention, setEditRetention] = useState('')
+  const [editCurrency, setEditCurrency] = useState('ZAR')
+  const [settingsError, setSettingsError] = useState('')
 
   const projectQuery = useQuery({
     queryKey: ['project', projectId],
@@ -96,6 +107,9 @@ export function ProjectDetailPage() {
 
   const isMainContractor =
     projectQuery.data?.role === 'main_contractor'
+  const isProjectAdmin = ['main_contractor', 'client'].includes(
+    projectQuery.data?.role ?? '',
+  )
   const canManageDocuments = [
     'main_contractor',
     'quantity_surveyor',
@@ -108,6 +122,9 @@ export function ProjectDetailPage() {
     'consultant',
     'principal_agent',
   ].includes(projectQuery.data?.role ?? '')
+  const canCloseRfi = ['main_contractor', 'principal_agent'].includes(
+    projectQuery.data?.role ?? '',
+  )
   const selectedCommercialStage: CommercialStage =
     !isMainContractor &&
     commercialStage !== 'variation' &&
@@ -128,13 +145,38 @@ export function ProjectDetailPage() {
 
   const invitationsQuery = useQuery({
     queryKey: ['project-invitations', projectId],
-    enabled: Boolean(projectId && isMainContractor),
+    enabled: Boolean(projectId && isProjectAdmin),
     queryFn: async () => {
       const { data } = await apiClient.get<ProjectInvitation[]>(
         `/api/projects/${projectId}/invitations`,
       )
       return data
     },
+  })
+
+  const updateProjectSettings = useMutation({
+    mutationFn: async (payload: {
+      name: string
+      reference: string
+      status: ProjectStatus
+      original_contract_sum: string
+      retention_percentage: string
+      currency: string
+    }) => {
+      await apiClient.patch(`/api/projects/${projectId}`, payload)
+    },
+    onSuccess: async () => {
+      setSettingsError('')
+      setIsSettingsOpen(false)
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['project', projectId] }),
+        queryClient.invalidateQueries({ queryKey: ['projects'] }),
+        queryClient.invalidateQueries({
+          queryKey: ['commercial-chain', projectId],
+        }),
+      ])
+    },
+    onError: (error: unknown) => setSettingsError(getApiErrorMessage(error)),
   })
 
   const createDocument = useMutation({
@@ -377,8 +419,29 @@ export function ProjectDetailPage() {
   function handleInvitationSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setTeamError('')
+    const normalized = inviteEmail.trim().toLowerCase()
+    const existingPending = (invitationsQuery.data ?? []).find(
+      (inv) => !inv.accepted_at && inv.email.toLowerCase() === normalized,
+    )
+    if (existingPending) {
+      setTeamError(
+        `An active invitation already exists for ${existingPending.email}. Use "Regenerate link" below if you need a new URL.`,
+      )
+      return
+    }
     setCreatedInvitation(null)
     createInvitation.mutate({ email: inviteEmail, role: inviteRole })
+  }
+
+  function openProjectSettings(current: ProjectDetail) {
+    setEditName(current.name)
+    setEditReference(current.reference)
+    setEditStatus(current.status)
+    setEditContractSum(current.original_contract_sum)
+    setEditRetention(current.retention_percentage)
+    setEditCurrency(current.currency)
+    setSettingsError('')
+    setIsSettingsOpen(true)
   }
 
   function handleCommercialSubmit(event: FormEvent<HTMLFormElement>) {
@@ -425,9 +488,12 @@ export function ProjectDetailPage() {
   const activeDocuments = project.documents.filter(
     (document) => document.status !== 'archived',
   )
+  const hasMainContractor = (membersQuery.data ?? []).some(
+    (member) => member.role === 'main_contractor',
+  )
 
   return (
-    <div className="space-y-7">
+    <div className="min-w-0 space-y-7">
       <div>
         <Link
           to="/projects"
@@ -446,7 +512,19 @@ export function ProjectDetailPage() {
               Your project role: {project.role?.replaceAll('_', ' ') ?? 'member'}
             </p>
           </div>
-          <StatusBadge status={project.status} />
+          <div className="flex flex-wrap items-center gap-3">
+            {isProjectAdmin && (
+              <button
+                type="button"
+                className="button-secondary min-h-9 px-3"
+                onClick={() => openProjectSettings(project)}
+              >
+                <Settings2 size={15} aria-hidden="true" />
+                Project settings
+              </button>
+            )}
+            <StatusBadge status={project.status} />
+          </div>
         </div>
       </div>
 
@@ -454,13 +532,15 @@ export function ProjectDetailPage() {
         projectId={project.id}
         projectReference={project.reference}
         currency={project.currency}
+        retentionPercentage={project.retention_percentage}
         role={project.role}
         currentUserId={user?.id}
         rfis={project.rfis}
         documents={project.documents}
       />
 
-      <details className="surface-card p-5 sm:p-6 print:hidden">
+      {project.commercial_records.length > 0 && (
+        <details className="surface-card p-5 sm:p-6 print:hidden">
         <summary className="cursor-pointer text-sm font-bold uppercase tracking-wide text-slate-600">
           Legacy commercial records (pre-governed workflow)
         </summary>
@@ -787,10 +867,11 @@ export function ProjectDetailPage() {
         </form>
         </div>
       </details>
+      )}
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1.3fr)_minmax(300px,0.7fr)]">
-        <div className="space-y-6">
-          <section className="surface-card overflow-hidden">
+        <div className="min-w-0 space-y-6">
+          <section id="section-documents" className="surface-card overflow-hidden">
             <div className="card-header flex items-start justify-between gap-4 px-5 py-4 sm:px-6">
               <div className="flex items-start gap-3">
                 <span className="stat-icon bg-brand-50 text-brand-700">
@@ -1002,7 +1083,7 @@ export function ProjectDetailPage() {
             )}
           </section>
 
-          <section className="surface-card overflow-hidden">
+          <section id="section-rfis" className="surface-card overflow-hidden">
             <div className="card-header flex items-start justify-between gap-4 px-5 py-4 sm:px-6">
               <div className="flex items-start gap-3">
                 <span className="stat-icon bg-violet-50 text-violet-700">
@@ -1146,24 +1227,31 @@ export function ProjectDetailPage() {
                             </select>
                           </label>
                         )}
-                        {isMainContractor && (
-                          <button
-                            type="button"
-                            className="button-secondary min-h-9 px-3"
-                            disabled={
-                              updateRfi.isPending ||
-                              (rfi.status === 'open' && !rfi.response)
-                            }
-                            onClick={() =>
-                              updateRfi.mutate({
-                                rfi_id: rfi.id,
-                                status:
-                                  rfi.status === 'open' ? 'closed' : 'open',
-                              })
-                            }
-                          >
-                            {rfi.status === 'open' ? 'Close RFI' : 'Reopen RFI'}
-                          </button>
+                        {canCloseRfi && (
+                          <div className="flex flex-col items-start gap-1 sm:items-end">
+                            <button
+                              type="button"
+                              className="button-secondary min-h-9 px-3"
+                              disabled={
+                                updateRfi.isPending ||
+                                (rfi.status === 'open' && !rfi.response)
+                              }
+                              onClick={() =>
+                                updateRfi.mutate({
+                                  rfi_id: rfi.id,
+                                  status:
+                                    rfi.status === 'open' ? 'closed' : 'open',
+                                })
+                              }
+                            >
+                              {rfi.status === 'open' ? 'Close RFI' : 'Reopen RFI'}
+                            </button>
+                            {rfi.status === 'open' && !rfi.response && (
+                              <span className="text-[11px] text-muted">
+                                Respond first to close
+                              </span>
+                            )}
+                          </div>
                         )}
                       </div>
                     </li>
@@ -1174,7 +1262,7 @@ export function ProjectDetailPage() {
           </section>
         </div>
 
-        <aside className="space-y-6">
+        <aside className="min-w-0 space-y-6">
           {canManageDocuments && <section className="surface-card p-5 sm:p-6">
           <div className="-mx-5 -mt-5 mb-5 flex items-start gap-3 border-b-2 border-navy bg-slate-100 px-5 py-4 sm:-mx-6 sm:-mt-6 sm:px-6">
               <span className="stat-icon bg-brand-50 text-brand-700">
@@ -1349,7 +1437,7 @@ export function ProjectDetailPage() {
                         {member.role.replaceAll('_', ' ')}
                       </p>
                     </div>
-                    {isMainContractor &&
+                    {isProjectAdmin &&
                       member.role !== 'main_contractor' &&
                       member.user_id !== user?.id && (
                         <button
@@ -1367,7 +1455,7 @@ export function ProjectDetailPage() {
               </ul>
             )}
 
-            {isMainContractor && (
+            {isProjectAdmin && (
               <>
                 <form
                   onSubmit={handleInvitationSubmit}
@@ -1393,6 +1481,9 @@ export function ProjectDetailPage() {
                         setInviteRole(event.target.value as ProjectRole)
                       }
                     >
+                      {!hasMainContractor && (
+                        <option value="main_contractor">Main Contractor</option>
+                      )}
                       <option value="subcontractor">Subcontractor</option>
                       <option value="consultant">Consultant</option>
                       <option value="principal_agent">Principal Agent</option>
@@ -1471,20 +1562,35 @@ export function ProjectDetailPage() {
                           {formatDate(invitation.expires_at)}
                         </p>
                       </div>
-                      <button
-                        type="button"
-                        className="icon-button shrink-0"
-                        aria-label={`Revoke invitation for ${invitation.email}`}
-                        disabled={revokeInvitation.isPending}
-                        onClick={() => {
-                          revokeInvitation.mutate(invitation.id)
-                          if (createdInvitation?.id === invitation.id) {
-                            setCreatedInvitation(null)
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          className="button-secondary min-h-8 px-2"
+                          disabled={createInvitation.isPending}
+                          onClick={() =>
+                            createInvitation.mutate({
+                              email: invitation.email,
+                              role: invitation.role,
+                            })
                           }
-                        }}
-                      >
-                        <Trash2 size={15} aria-hidden="true" />
-                      </button>
+                        >
+                          Regenerate link
+                        </button>
+                        <button
+                          type="button"
+                          className="icon-button shrink-0"
+                          aria-label={`Revoke invitation for ${invitation.email}`}
+                          disabled={revokeInvitation.isPending}
+                          onClick={() => {
+                            revokeInvitation.mutate(invitation.id)
+                            if (createdInvitation?.id === invitation.id) {
+                              setCreatedInvitation(null)
+                            }
+                          }}
+                        >
+                          <Trash2 size={15} aria-hidden="true" />
+                        </button>
+                      </div>
                     </div>
                   ))}
               </>
@@ -1492,6 +1598,160 @@ export function ProjectDetailPage() {
           </section>
         </aside>
       </div>
+
+      {isSettingsOpen && (
+        <div
+          className="modal-backdrop"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setIsSettingsOpen(false)
+          }}
+        >
+          <section
+            className="modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="project-settings-title"
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="eyebrow">Contract administration</p>
+                <h2
+                  id="project-settings-title"
+                  className="mt-2 font-serif text-xl font-semibold text-ink"
+                >
+                  Project settings
+                </h2>
+              </div>
+              <button
+                type="button"
+                className="icon-button -mr-1 -mt-1"
+                aria-label="Close settings dialog"
+                onClick={() => setIsSettingsOpen(false)}
+              >
+                <X size={18} aria-hidden="true" />
+              </button>
+            </div>
+            <form
+              onSubmit={(event) => {
+                event.preventDefault()
+                setSettingsError('')
+                updateProjectSettings.mutate({
+                  name: editName,
+                  reference: editReference,
+                  status: editStatus,
+                  original_contract_sum: editContractSum || '0',
+                  retention_percentage: editRetention || '0',
+                  currency: editCurrency,
+                })
+              }}
+              className="mt-5 space-y-4"
+            >
+              <div className="field">
+                <label htmlFor="edit-project-name">Project name</label>
+                <input
+                  id="edit-project-name"
+                  value={editName}
+                  onChange={(event) => setEditName(event.target.value)}
+                  maxLength={200}
+                  required
+                />
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="field">
+                  <label htmlFor="edit-project-reference">Reference</label>
+                  <input
+                    id="edit-project-reference"
+                    value={editReference}
+                    onChange={(event) => setEditReference(event.target.value)}
+                    maxLength={100}
+                    required
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="edit-project-status">Project status</label>
+                  <select
+                    id="edit-project-status"
+                    value={editStatus}
+                    onChange={(event) =>
+                      setEditStatus(event.target.value as ProjectStatus)
+                    }
+                  >
+                    <option value="draft">Draft</option>
+                    <option value="active">Active</option>
+                    <option value="completed">Completed</option>
+                    <option value="archived">Archived</option>
+                  </select>
+                </div>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <div className="field">
+                  <label htmlFor="edit-project-currency">Currency</label>
+                  <select
+                    id="edit-project-currency"
+                    value={editCurrency}
+                    onChange={(event) => setEditCurrency(event.target.value)}
+                  >
+                    {['ZAR', 'LSL', 'USD', 'BWP', 'NAD', 'EUR', 'GBP'].map(
+                      (code) => (
+                        <option key={code} value={code}>
+                          {code}
+                        </option>
+                      ),
+                    )}
+                  </select>
+                </div>
+                <div className="field">
+                  <label htmlFor="edit-project-sum">Contract sum</label>
+                  <input
+                    id="edit-project-sum"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={editContractSum}
+                    onChange={(event) => setEditContractSum(event.target.value)}
+                    required
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="edit-project-retention">Retention (%)</label>
+                  <input
+                    id="edit-project-retention"
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="0.01"
+                    value={editRetention}
+                    onChange={(event) => setEditRetention(event.target.value)}
+                    required
+                  />
+                </div>
+              </div>
+              {settingsError && (
+                <p className="form-error" role="alert">
+                  <span aria-hidden="true">!</span>
+                  {settingsError}
+                </p>
+              )}
+              <div className="flex flex-col-reverse gap-3 pt-2 sm:flex-row sm:justify-end">
+                <button
+                  type="button"
+                  className="button-secondary"
+                  onClick={() => setIsSettingsOpen(false)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="button-primary sm:w-auto"
+                  disabled={updateProjectSettings.isPending}
+                >
+                  {updateProjectSettings.isPending ? 'Saving…' : 'Save settings'}
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
     </div>
   )
 }

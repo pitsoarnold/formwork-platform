@@ -18,6 +18,7 @@ interface CommercialChainPanelProps {
   projectId: string
   projectReference: string
   currency: string
+  retentionPercentage: string
   role: ProjectRole | null
   currentUserId: string | undefined
   rfis: RFI[]
@@ -25,6 +26,17 @@ interface CommercialChainPanelProps {
 }
 
 type RequestMethod = 'post' | 'patch'
+type ErrorSection = 'top' | 'instructions' | 'variations' | 'payments'
+
+function scrollToActionSection(actionUrl: string) {
+  const queryIndex = actionUrl.indexOf('?')
+  if (queryIndex === -1) return
+  const params = new URLSearchParams(actionUrl.slice(queryIndex + 1))
+  const tab = params.get('tab')
+  if (!tab) return
+  const target = document.getElementById(`section-${tab}`)
+  target?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
 
 function formatAmount(value: string | number, currency: string) {
   return new Intl.NumberFormat('en-ZA', {
@@ -65,13 +77,19 @@ function downloadCsv(
 }
 
 function statusStyle(status: string) {
-  if (['approved', 'certified', 'acknowledged', 'issued'].includes(status)) {
+  if (['approved', 'certified', 'acknowledged', 'paid_tracked'].includes(status)) {
     return 'bg-green-900 text-white'
   }
   if (['rejected', 'disputed'].includes(status)) {
     return 'bg-red-900 text-white'
   }
-  return 'bg-amber-900 text-white'
+  if (['issued', 'submitted'].includes(status)) {
+    return 'bg-amber-800 text-white'
+  }
+  if (['under_review', 'assessed'].includes(status)) {
+    return 'bg-navy text-white'
+  }
+  return 'bg-slate-700 text-white'
 }
 
 function RegisterTable({
@@ -111,6 +129,7 @@ export function CommercialChainPanel({
   projectId,
   projectReference,
   currency,
+  retentionPercentage,
   role,
   currentUserId,
   rfis,
@@ -137,13 +156,24 @@ export function CommercialChainPanel({
   const [certificationAmounts, setCertificationAmounts] = useState<
     Record<string, string>
   >({})
+  const [retentionAmounts, setRetentionAmounts] = useState<
+    Record<string, string>
+  >({})
   const [certificateNumbers, setCertificateNumbers] = useState<
+    Record<string, string>
+  >({})
+  const [rejectingVariationId, setRejectingVariationId] = useState<
+    string | null
+  >(null)
+  const [rejectionReasons, setRejectionReasons] = useState<
     Record<string, string>
   >({})
   const [paymentReferences, setPaymentReferences] = useState<
     Record<string, string>
   >({})
-  const [errorMessage, setErrorMessage] = useState('')
+  const [sectionErrors, setSectionErrors] = useState<
+    Partial<Record<ErrorSection, string>>
+  >({})
 
   const instructionsQuery = useQuery({
     queryKey: ['commercial-chain', projectId, 'instructions'],
@@ -205,6 +235,7 @@ export function CommercialChainPanel({
       method: RequestMethod
       path: string
       payload?: object
+      section?: ErrorSection
     }) => {
       await apiClient.request({
         method: request.method,
@@ -213,7 +244,7 @@ export function CommercialChainPanel({
       })
     },
     onSuccess: async (_result, request) => {
-      setErrorMessage('')
+      setSectionErrors({})
       if (request.method === 'post' && request.path.endsWith('/instructions')) {
         setReferenceNumber('')
         setInstructionTitle('')
@@ -248,7 +279,10 @@ export function CommercialChainPanel({
         queryClient.invalidateQueries({ queryKey: ['project', projectId] }),
       ])
     },
-    onError: (error: unknown) => setErrorMessage(getApiErrorMessage(error)),
+    onError: (error: unknown, request) => {
+      const targetSection = request.section ?? 'top'
+      setSectionErrors({ [targetSection]: getApiErrorMessage(error) })
+    },
   })
 
   const canIssue = [
@@ -273,6 +307,7 @@ export function CommercialChainPanel({
     actionMutation.mutate({
       method: 'post',
       path: `/api/projects/${projectId}/instructions`,
+      section: 'instructions',
       payload: {
         reference_number: referenceNumber,
         title: instructionTitle,
@@ -290,6 +325,7 @@ export function CommercialChainPanel({
     actionMutation.mutate({
       method: 'post',
       path: `/api/projects/${projectId}/variations`,
+      section: 'variations',
       payload: {
         variation_number: variationNumber,
         title: variationTitle,
@@ -307,6 +343,7 @@ export function CommercialChainPanel({
     actionMutation.mutate({
       method: 'post',
       path: `/api/projects/${projectId}/payment-applications`,
+      section: 'payments',
       payload: {
         application_number: applicationNumber,
         period_start: periodStart,
@@ -324,6 +361,7 @@ export function CommercialChainPanel({
     actionMutation.mutate({
       method: 'patch',
       path: `/api/projects/${projectId}/variations/${variation.id}`,
+      section: 'variations',
       payload: { status, ...extra },
     })
   }
@@ -332,15 +370,28 @@ export function CommercialChainPanel({
     actionMutation.mutate({
       method: 'patch',
       path: `/api/notifications/${notification.id}`,
+      section: 'top',
       payload: { is_read: true },
     })
   }
 
+  async function markAllNotificationsRead() {
+    const unread = notificationsQuery.data ?? []
+    await Promise.all(
+      unread.map((item) =>
+        apiClient.patch(`/api/notifications/${item.id}`, { is_read: true }),
+      ),
+    )
+    await queryClient.invalidateQueries({ queryKey: ['notifications', projectId] })
+  }
+
   return (
-    <section className="space-y-6 print:space-y-4">
+    <section className="min-w-0 space-y-6 print:space-y-4">
       <header className="flex flex-col justify-between gap-3 border-b-2 border-navy pb-4 sm:flex-row sm:items-end">
         <div>
-          <p className="eyebrow">Contract administration / {projectReference}</p>
+          <p className="eyebrow">
+            Contract administration / {projectReference} · Retention {retentionPercentage}% · {currency}
+          </p>
           <h2 className="card-title mt-1">Commercial chain</h2>
           <p className="mt-1 text-sm text-muted">
             Governed instructions, variation assessment, and payment certification.
@@ -378,27 +429,43 @@ export function CommercialChainPanel({
         </div>
       </header>
 
-      {errorMessage && (
+      {sectionErrors.top && (
         <p className="form-error" role="alert">
-          {errorMessage}
+          <span aria-hidden="true">!</span>
+          {sectionErrors.top}
         </p>
       )}
 
       {notificationsQuery.data && notificationsQuery.data.length > 0 && (
         <aside className="border border-amber-700 bg-amber-50 p-4 print:hidden">
-          <h3 className="text-sm font-bold text-amber-950">Action required</h3>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-bold text-amber-950">Action required</h3>
+            {notificationsQuery.data.length > 1 && (
+              <button
+                type="button"
+                className="text-xs font-bold uppercase tracking-wide text-amber-950 underline hover:text-navy"
+                onClick={() => void markAllNotificationsRead()}
+              >
+                Mark all read
+              </button>
+            )}
+          </div>
           <ul className="mt-2 divide-y divide-amber-200">
             {notificationsQuery.data.map((notification) => (
               <li
                 key={notification.id}
-                className="flex items-center justify-between gap-3 py-2 text-sm"
+                className="flex flex-wrap items-center justify-between gap-3 py-2 text-sm"
               >
-                <span>
-                  <strong>{notification.title}</strong>
+                <button
+                  type="button"
+                  className="text-left hover:underline"
+                  onClick={() => scrollToActionSection(notification.action_url)}
+                >
+                  <strong className="text-amber-950">{notification.title}</strong>
                   <span className="ml-2 text-amber-900">
                     {notification.message}
                   </span>
-                </span>
+                </button>
                 <button
                   type="button"
                   className="button-secondary min-h-8 shrink-0 px-2"
@@ -414,28 +481,66 @@ export function CommercialChainPanel({
       )}
 
       {summary && (
-        <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {[
-            ['Original contract sum', summary.original_contract_sum],
-            ['Approved variations', summary.approved_variations],
-            ['Pending variations', summary.pending_variations],
-            ['Revised contract sum', summary.revised_contract_sum],
-            ['Certified to date', summary.certified_to_date],
-            ['Retention held', summary.retention_held],
-          ].map(([label, amount]) => (
-            <div key={label} className="border border-slate-300 bg-white p-4">
-              <dt className="text-xs font-semibold uppercase tracking-wide text-slate-600">
-                {label}
-              </dt>
-              <dd className="mt-2 font-serif text-lg font-semibold text-ink">
-                {formatAmount(String(amount), currency)}
-              </dd>
-            </div>
-          ))}
-        </dl>
+        <div className="space-y-2">
+          <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {[
+              [
+                role === 'subcontractor'
+                  ? 'Main contract baseline'
+                  : 'Original contract sum',
+                summary.original_contract_sum,
+              ],
+              [
+                role === 'subcontractor'
+                  ? 'Your approved variations'
+                  : 'Approved variations',
+                summary.approved_variations,
+              ],
+              [
+                role === 'subcontractor'
+                  ? 'Your pending variations'
+                  : 'Pending variations',
+                summary.pending_variations,
+              ],
+              [
+                role === 'subcontractor'
+                  ? 'Contract + your variations'
+                  : 'Revised contract sum',
+                summary.revised_contract_sum,
+              ],
+              [
+                role === 'subcontractor'
+                  ? 'Your certified to date'
+                  : 'Certified to date',
+                summary.certified_to_date,
+              ],
+              [
+                role === 'subcontractor'
+                  ? 'Your retention held'
+                  : 'Retention held',
+                summary.retention_held,
+              ],
+            ].map(([label, amount]) => (
+              <div key={label} className="border border-slate-300 bg-white p-4">
+                <dt className="text-xs font-semibold uppercase tracking-wide text-slate-600">
+                  {label}
+                </dt>
+                <dd className="mt-2 font-serif text-lg font-semibold text-ink">
+                  {formatAmount(String(amount), currency)}
+                </dd>
+              </div>
+            ))}
+          </dl>
+          {role === 'subcontractor' && (
+            <p className="text-xs text-muted">
+              Variation, certified, and retention figures reflect your own
+              submissions alongside the project’s main contract baseline.
+            </p>
+          )}
+        </div>
       )}
 
-      <section className="space-y-3">
+      <section id="section-instructions" className="space-y-3">
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div>
             <h3 className="font-serif text-base font-semibold text-ink">
@@ -609,6 +714,12 @@ export function CommercialChainPanel({
               </select>
             </label>
             <div className="sm:col-span-2">
+              {sectionErrors.instructions && (
+                <p className="form-error mb-3" role="alert">
+                  <span aria-hidden="true">!</span>
+                  {sectionErrors.instructions}
+                </p>
+              )}
               <button className="button-primary" disabled={actionMutation.isPending}>
                 Issue instruction
               </button>
@@ -617,7 +728,7 @@ export function CommercialChainPanel({
         )}
       </section>
 
-      <section className="space-y-3">
+      <section id="section-variations" className="space-y-3">
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div>
             <h3 className="font-serif text-base font-semibold text-ink">
@@ -686,6 +797,11 @@ export function CommercialChainPanel({
                   <span className={`inline-block px-2 py-1 text-xs font-bold uppercase ${statusStyle(variation.status)}`}>
                     {variation.status.replaceAll('_', ' ')}
                   </span>
+                  {variation.status === 'rejected' && variation.rejection_reason && (
+                    <p className="mt-1 max-w-44 whitespace-normal text-xs text-red-800">
+                      {variation.rejection_reason}
+                    </p>
+                  )}
                 </td>
                 <td className="min-w-48 px-3 py-3 print:hidden">
                   <div className="flex flex-col gap-2">
@@ -707,9 +823,16 @@ export function CommercialChainPanel({
                         Begin assessment
                       </button>
                     )}
+                    {(variation.status === 'submitted' ||
+                      variation.status === 'under_review') &&
+                      !isQs && (
+                        <span className="text-xs text-muted">
+                          Awaiting QS assessment
+                        </span>
+                      )}
                     {variation.status === 'under_review' && isQs && (
                       <form
-                        className="flex flex-wrap gap-1"
+                        className="flex flex-wrap items-end gap-1.5"
                         onSubmit={(event) => {
                           event.preventDefault()
                           transitionVariation(variation, 'assessed', {
@@ -717,50 +840,103 @@ export function CommercialChainPanel({
                           })
                         }}
                       >
-                        <label className="sr-only" htmlFor={`assess-${variation.id}`}>
-                          Assessed amount for {variation.variation_number}
+                        <label
+                          className="flex flex-col text-[11px] font-medium text-slate-600"
+                          htmlFor={`assess-${variation.id}`}
+                        >
+                          Assessed ({currency})
+                          <input
+                            id={`assess-${variation.id}`}
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            placeholder="0.00"
+                            className="mt-0.5 min-h-8 w-32 rounded-sm border border-slate-300 px-2 text-sm text-ink"
+                            value={assessmentAmounts[variation.id] ?? ''}
+                            onChange={(event) =>
+                              setAssessmentAmounts((values) => ({
+                                ...values,
+                                [variation.id]: event.target.value,
+                              }))
+                            }
+                            required
+                          />
                         </label>
-                        <input
-                          id={`assess-${variation.id}`}
-                          type="number"
-                          min="0"
-                          step="0.01"
-                          className="min-h-8 w-28 rounded-sm border border-slate-300 px-2"
-                          value={assessmentAmounts[variation.id] ?? ''}
-                          onChange={(event) =>
-                            setAssessmentAmounts((values) => ({
-                              ...values,
-                              [variation.id]: event.target.value,
-                            }))
-                          }
-                          required
-                        />
                         <button className="button-primary min-h-8 px-2">
                           Assess
                         </button>
                       </form>
                     )}
                     {variation.status === 'assessed' && canReview && (
-                      <div className="flex flex-wrap gap-1">
-                        <button
-                          type="button"
-                          className="button-primary min-h-8 px-2"
-                          onClick={() => transitionVariation(variation, 'approved')}
-                        >
-                          Approve
-                        </button>
-                        <button
-                          type="button"
-                          className="button-secondary min-h-8 px-2"
-                          onClick={() =>
+                      rejectingVariationId === variation.id ? (
+                        <form
+                          className="flex flex-col gap-1.5"
+                          onSubmit={(event) => {
+                            event.preventDefault()
+                            const reason = (
+                              rejectionReasons[variation.id] ?? ''
+                            ).trim()
+                            if (!reason) return
                             transitionVariation(variation, 'rejected', {
-                              rejection_reason: 'Rejected following commercial review.',
+                              rejection_reason: reason,
                             })
-                          }
+                            setRejectingVariationId(null)
+                          }}
                         >
-                          Reject
-                        </button>
-                      </div>
+                          <label
+                            className="sr-only"
+                            htmlFor={`reject-reason-${variation.id}`}
+                          >
+                            Rejection reason for {variation.variation_number}
+                          </label>
+                          <input
+                            id={`reject-reason-${variation.id}`}
+                            className="min-h-8 w-full rounded-sm border border-slate-300 px-2 text-xs"
+                            placeholder="Reason for rejection"
+                            value={rejectionReasons[variation.id] ?? ''}
+                            onChange={(event) =>
+                              setRejectionReasons((values) => ({
+                                ...values,
+                                [variation.id]: event.target.value,
+                              }))
+                            }
+                            required
+                          />
+                          <div className="flex gap-1">
+                            <button
+                              type="submit"
+                              className="button-primary min-h-8 px-2"
+                              disabled={!(rejectionReasons[variation.id] ?? '').trim()}
+                            >
+                              Confirm reject
+                            </button>
+                            <button
+                              type="button"
+                              className="button-secondary min-h-8 px-2"
+                              onClick={() => setRejectingVariationId(null)}
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        </form>
+                      ) : (
+                        <div className="flex flex-wrap gap-1">
+                          <button
+                            type="button"
+                            className="button-primary min-h-8 px-2"
+                            onClick={() => transitionVariation(variation, 'approved')}
+                          >
+                            Approve
+                          </button>
+                          <button
+                            type="button"
+                            className="button-secondary min-h-8 px-2"
+                            onClick={() => setRejectingVariationId(variation.id)}
+                          >
+                            Reject
+                          </button>
+                        </div>
+                      )
                     )}
                     {variation.status === 'approved' &&
                       (isQs || isMainContractor) && (
@@ -888,7 +1064,22 @@ export function CommercialChainPanel({
                 required
               />
             </label>
-            <div className="sm:col-span-2">
+            <div className="space-y-2 sm:col-span-2">
+              {sectionErrors.variations && (
+                <p className="form-error" role="alert">
+                  <span aria-hidden="true">!</span>
+                  {sectionErrors.variations}
+                </p>
+              )}
+              {instructions.length === 0 && rfis.length === 0 ? (
+                <p className="field-hint">
+                  Issue a site instruction or raise an RFI first before proposing a variation.
+                </p>
+              ) : !variationSource ? (
+                <p className="field-hint">
+                  Select a related instruction or RFI above to enable saving.
+                </p>
+              ) : null}
               <button
                 className="button-primary"
                 disabled={!variationSource || actionMutation.isPending}
@@ -900,7 +1091,7 @@ export function CommercialChainPanel({
         )}
       </section>
 
-      <section className="space-y-3">
+      <section id="section-payments" className="space-y-3">
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div>
             <h3 className="font-serif text-base font-semibold text-ink">
@@ -995,72 +1186,115 @@ export function CommercialChainPanel({
                       </button>
                     )}
                     {application.status === 'under_review' && isQs && (
-                      <form
-                        className="flex flex-wrap gap-1"
-                        onSubmit={(event) => {
-                          event.preventDefault()
-                          actionMutation.mutate({
-                            method: 'post',
-                            path: `/api/projects/${projectId}/payment-certificates`,
-                            payload: {
-                              payment_application_id: application.id,
-                              certificate_number:
-                                certificateNumbers[application.id],
-                              certified_amount:
+                      <div className="space-y-2">
+                        <form
+                          className="flex flex-wrap items-end gap-1.5"
+                          onSubmit={(event) => {
+                            event.preventDefault()
+                            const customRetention =
+                              retentionAmounts[application.id]?.trim()
+                            actionMutation.mutate({
+                              method: 'post',
+                              path: `/api/projects/${projectId}/payment-certificates`,
+                              section: 'payments',
+                              payload: {
+                                payment_application_id: application.id,
+                                certificate_number:
+                                  certificateNumbers[application.id],
+                                certified_amount:
+                                  certificationAmounts[application.id] ??
+                                  application.claimed_amount,
+                                ...(customRetention
+                                  ? { retention_amount: customRetention }
+                                  : {}),
+                              },
+                            })
+                          }}
+                        >
+                          <label
+                            className="flex flex-col text-[11px] font-medium text-slate-600"
+                            htmlFor={`cert-number-${application.id}`}
+                          >
+                            Cert no.
+                            <input
+                              id={`cert-number-${application.id}`}
+                              className="mt-0.5 min-h-8 w-24 rounded-sm border border-slate-300 px-2 text-sm text-ink"
+                              value={certificateNumbers[application.id] ?? ''}
+                              onChange={(event) =>
+                                setCertificateNumbers((values) => ({
+                                  ...values,
+                                  [application.id]: event.target.value,
+                                }))
+                              }
+                              placeholder="PC-002"
+                              required
+                            />
+                          </label>
+                          <label
+                            className="flex flex-col text-[11px] font-medium text-slate-600"
+                            htmlFor={`cert-amount-${application.id}`}
+                          >
+                            Certified ({currency})
+                            <input
+                              id={`cert-amount-${application.id}`}
+                              type="number"
+                              min="0"
+                              max={application.claimed_amount}
+                              step="0.01"
+                              className="mt-0.5 min-h-8 w-28 rounded-sm border border-slate-300 px-2 text-sm text-ink"
+                              value={
                                 certificationAmounts[application.id] ??
-                                application.claimed_amount,
-                            },
-                          })
-                        }}
-                      >
-                        <label
-                          className="sr-only"
-                          htmlFor={`cert-number-${application.id}`}
-                        >
-                          Certificate number for {application.application_number}
-                        </label>
-                        <input
-                          id={`cert-number-${application.id}`}
-                          className="min-h-8 w-28 rounded-sm border border-slate-300 px-2"
-                          value={certificateNumbers[application.id] ?? ''}
-                          onChange={(event) =>
-                            setCertificateNumbers((values) => ({
-                              ...values,
-                              [application.id]: event.target.value,
-                            }))
-                          }
-                          placeholder="Certificate no."
-                          required
-                        />
-                        <label
-                          className="sr-only"
-                          htmlFor={`cert-amount-${application.id}`}
-                        >
-                          Certified amount for {application.application_number}
-                        </label>
-                        <input
-                          id={`cert-amount-${application.id}`}
-                          type="number"
-                          min="0"
-                          max={application.claimed_amount}
-                          step="0.01"
-                          className="min-h-8 w-28 rounded-sm border border-slate-300 px-2"
-                          value={
-                            certificationAmounts[application.id] ??
-                            application.claimed_amount
-                          }
-                          onChange={(event) =>
-                            setCertificationAmounts((values) => ({
-                              ...values,
-                              [application.id]: event.target.value,
-                            }))
-                          }
-                          required
-                        />
-                        <button className="button-primary min-h-8 px-2">
-                          Certify
-                        </button>
-                      </form>
+                                application.claimed_amount
+                              }
+                              onChange={(event) =>
+                                setCertificationAmounts((values) => ({
+                                  ...values,
+                                  [application.id]: event.target.value,
+                                }))
+                              }
+                              required
+                            />
+                          </label>
+                          <label
+                            className="flex flex-col text-[11px] font-medium text-slate-600"
+                            htmlFor={`cert-retention-${application.id}`}
+                          >
+                            Retention (auto {retentionPercentage}%)
+                            <input
+                              id={`cert-retention-${application.id}`}
+                              type="number"
+                              min="0"
+                              step="0.01"
+                              placeholder="Auto"
+                              className="mt-0.5 min-h-8 w-24 rounded-sm border border-slate-300 px-2 text-sm text-ink"
+                              value={retentionAmounts[application.id] ?? ''}
+                              onChange={(event) =>
+                                setRetentionAmounts((values) => ({
+                                  ...values,
+                                  [application.id]: event.target.value,
+                                }))
+                              }
+                            />
+                          </label>
+                          <button className="button-primary min-h-8 px-2">
+                            Certify
+                          </button>
+                          <button
+                            type="button"
+                            className="button-secondary min-h-8 px-2"
+                            onClick={() =>
+                              actionMutation.mutate({
+                                method: 'patch',
+                                path: `/api/projects/${projectId}/payment-applications/${application.id}`,
+                                section: 'payments',
+                                payload: { status: 'rejected' },
+                              })
+                            }
+                          >
+                            Reject
+                          </button>
+                        </form>
+                      </div>
                     )}
                     {certificate && isMainContractor && certificate.status === 'issued' && (
                       <div className="flex flex-col gap-1">
@@ -1177,7 +1411,13 @@ export function CommercialChainPanel({
                 required
               />
             </label>
-            <div className="sm:col-span-2">
+            <div className="space-y-2 sm:col-span-2">
+              {sectionErrors.payments && (
+                <p className="form-error" role="alert">
+                  <span aria-hidden="true">!</span>
+                  {sectionErrors.payments}
+                </p>
+              )}
               <button className="button-primary" disabled={actionMutation.isPending}>
                 Submit application
               </button>

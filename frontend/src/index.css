@@ -180,12 +180,15 @@ textarea:focus-visible {
   .status-badge-current,
   .status-badge-completed,
   .status-badge-closed,
-  .status-badge-paid {
+  .status-badge-paid,
+  .status-badge-approved,
+  .status-badge-certified,
+  .status-badge-paid_tracked {
     @apply border-green-900 bg-green-900 text-white;
   }
 
-  .status-badge-open,
-  .status-badge-rejected {
+  .status-badge-rejected,
+  .status-badge-disputed {
     @apply border-red-900 bg-red-900 text-white;
   }
 
@@ -195,12 +198,14 @@ textarea:focus-visible {
     @apply border-slate-500 bg-slate-700 text-white;
   }
 
-  .status-badge-submitted {
+  .status-badge-submitted,
+  .status-badge-issued {
     @apply border-amber-800 bg-amber-800 text-white;
   }
 
-  .status-badge-approved,
-  .status-badge-issued {
+  .status-badge-open,
+  .status-badge-under_review,
+  .status-badge-assessed {
     @apply border-navy bg-navy text-white;
   }
 
